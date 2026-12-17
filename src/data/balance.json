@@ -1,0 +1,227 @@
+{
+ "_doc": "전투·생존·이동·AI 공통 수치. 기획서의 첫 값이며 플레이해 보며 조정한다",
+ "body": {
+  "parts": {
+   "head": {
+    "name": "머리",
+    "hp": 35,
+    "vital": true
+   },
+   "thorax": {
+    "name": "몸통",
+    "hp": 85,
+    "vital": true
+   },
+   "armL": {
+    "name": "왼팔",
+    "hp": 60
+   },
+   "armR": {
+    "name": "오른팔",
+    "hp": 60
+   },
+   "legL": {
+    "name": "왼다리",
+    "hp": 65
+   },
+   "legR": {
+    "name": "오른다리",
+    "hp": 65
+   }
+  },
+  "destroyedSpread": 0.7,
+  "bleedPerSecond": 0.8,
+  "fractureChance": 0.15,
+  "fallSafeHeight": 2.5,
+  "fallDamagePerMeter": 12
+ },
+ "armor": {
+  "protectionPerClass": 10,
+  "penBase": 0.5,
+  "penDivisor": 20,
+  "penMin": 0.05,
+  "penMax": 0.95,
+  "penetratedDamage": 0.9,
+  "blockedDamage": 0.25,
+  "durLossPenetrated": 0.25,
+  "durLossBlocked": 0.6,
+  "minProtectionAtZeroDurability": 0.35
+ },
+ "player": {
+  "walkSpeed": 4.3,
+  "sprintSpeed": 6.6,
+  "crouchSpeed": 2.0,
+  "adsSpeedMul": 0.65,
+  "jumpSpeed": 4.6,
+  "gravity": 18,
+  "height": 1.75,
+  "crouchHeight": 1.15,
+  "radius": 0.35,
+  "stepHeight": 0.45,
+  "fovHorizontal": 95,
+  "stamina": {
+   "max": 100,
+   "sprintDrain": 14,
+   "jumpCost": 15,
+   "regen": 11,
+   "regenDelay": 1.2
+  },
+  "weight": {
+   "light": 20,
+   "heavy": 40,
+   "overloaded": 60,
+   "heavySpeedMul": 0.8,
+   "noSprintAbove": 50
+  },
+  "stash": {
+   "w": 10,
+   "h": 40
+  },
+  "pockets": [
+   [
+    1,
+    1
+   ],
+   [
+    1,
+    1
+   ],
+   [
+    1,
+    1
+   ],
+   [
+    1,
+    1
+   ]
+  ],
+  "secureSizes": {
+   "alpha": [
+    2,
+    2
+   ],
+   "beta": [
+    2,
+    3
+   ],
+   "gamma": [
+    3,
+    3
+   ]
+  },
+  "secureInsertSeconds": 1.5
+ },
+ "radiation": {
+  "_doc": "dose = 누적 피폭(0~1000). zone rate = 중심에서 초당 피폭, 가장자리로 갈수록 0",
+  "thresholds": [
+   {
+    "dose": 150,
+    "name": "경미한 피폭",
+    "blur": 0.6
+   },
+   {
+    "dose": 350,
+    "name": "피폭 증상",
+    "blur": 1.4,
+    "staminaMul": 0.7
+   },
+   {
+    "dose": 600,
+    "name": "급성 방사선 증후군",
+    "blur": 2.4,
+    "staminaMul": 0.5,
+    "damagePerSecond": 0.35
+   },
+   {
+    "dose": 850,
+    "name": "치명적 피폭",
+    "blur": 3.5,
+    "staminaMul": 0.35,
+    "damagePerSecond": 1.2
+   }
+  ],
+  "iodineMul": 0.5,
+  "betweenRaidDecay": 60,
+  "maxDose": 1000
+ },
+ "sounds": {
+  "_doc": "AI가 듣는 반경(m)",
+  "rifle": 150,
+  "pistol": 100,
+  "shotgun": 150,
+  "run": 20,
+  "walk": 8,
+  "crouch": 3,
+  "jumpLand": 10,
+  "generator": 60,
+  "bridge": 200,
+  "grenade": 120,
+  "containerOpen": 6
+ },
+ "raid": {
+  "seconds": 1800,
+  "extractSeconds": 8,
+  "searchSeconds": {
+   "small": 1.2,
+   "medium": 2.0,
+   "large": 3.0
+  }
+ },
+ "ai": {
+  "_doc": "‘사람보다 30% 멍청한 AI’ 공통 수치. 팩션별 값은 enemies.json",
+  "fovDegrees": 110,
+  "sightRange": 60,
+  "sightRangeDark": 22,
+  "detectNear": 10,
+  "detectNearSeconds": 0.3,
+  "detectFar": 50,
+  "detectFarSeconds": 2.0,
+  "detectCrouchMul": 1.5,
+  "detectDarkMul": 2.0,
+  "detectFlashlightInDarkMul": 0.6,
+  "detectDecayPerSecond": 0.35,
+  "forcedMissShots": 2,
+  "forcedMissChance": 0.7,
+  "thinkInterval": 0.3,
+  "minStateTime": 0.5,
+  "loseSightSeconds": 6,
+  "searchSeconds": [
+   20,
+   40
+  ],
+  "stuckSeconds": 2,
+  "repathFailLimit": 2,
+  "navCell": 2
+ },
+ "magazines": {
+  "_doc": "탄창 관련 시간(초)",
+  "loadPerRound": 0.3,
+  "unloadPerRound": 0.3,
+  "checkSeconds": 1.0,
+  "levels": [
+   [
+    1.0,
+    "가득"
+   ],
+   [
+    0.8,
+    "거의 가득"
+   ],
+   [
+    0.45,
+    "절반 정도"
+   ],
+   [
+    0.01,
+    "얼마 안 남음"
+   ],
+   [
+    0,
+    "비었음"
+   ]
+  ],
+  "raiseSeconds": 0.6,
+  "quickDropReloadMul": 0.65,
+  "loadMoveMul": 0.5
+ }
+}

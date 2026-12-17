@@ -1,0 +1,174 @@
+// 시작점: 렌더러, 은신처 ↔ 레이드 전환, 일시정지, 결과 화면.
+import * as THREE from 'three';
+import './style.css';
+import { AMMO, BAL, ITEMS } from './core/data.js';
+import { Input } from './core/input.js';
+import { initAudio, setMasterVolume, playUI } from './core/audio.js';
+import { loadProfile, saveProfile, resetProfile } from './core/profile.js';
+import { newLoadout, autoInsert, itemValue, carryGrids, EQUIP_SLOTS } from './sim/inventory.js';
+import { notifyQuests } from './sim/quests.js';
+import { Body } from './sim/body.js';
+import { Hud } from './ui/hud.js';
+import { InventoryUI } from './ui/inventoryUI.js';
+import { Hideout } from './ui/hideout.js';
+import { Raid } from './raid/raid.js';
+
+const $ = (id) => document.getElementById(id);
+
+const settings = Object.assign({ sensitivity: 1, volume: 0.8, shake: 1 }, JSON.parse(localStorage.getItem('game-thought.settings') || '{}'));
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+$('game').appendChild(renderer.domElement);
+
+const app = {
+  settings, renderer, canvas: renderer.domElement,
+  profile: loadProfile(),
+  raid: null, paused: false,
+  input: new Input(renderer.domElement),
+  hud: new Hud(),
+  ammoStats: (id) => AMMO[id],
+  toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; $('toasts').appendChild(d); setTimeout(() => d.remove(), 2600); },
+  profileBody() {
+    const b = new Body();
+    const h = app.profile.health;
+    if (h) { Object.assign(b.hp, h.hp); Object.assign(b.max, h.max); }
+    return b;
+  },
+};
+app.ui = new InventoryUI($('inv'), app);
+app.hideout = new Hideout($('hideout'), app);
+app.extraMenu = (inst, src) => {
+  if (app.raid) return [];
+  const h = app.hideout;
+  const tid = h.tab === 'traders' ? h.trader : 'neutral';
+  if (!h.traderBuys(tid, inst)) return [];
+  return [{ label: `팔기 ₽${h.sellPrice(tid, inst).toLocaleString()}`, fn: () => h.sell(inst, src) }];
+};
+app.onSpecialDrop = (kind, inst, src) => { if (kind === 'sell') app.hideout.sell(inst, src); };
+app.onInventoryChanged = () => { if (!app.raid) saveProfile(app.profile); };
+
+// ---------- 레이드 시작/끝 ----------
+app.startRaid = () => {
+  initAudio(); setMasterVolume(settings.volume);
+  app.hideout.hide();
+  app.raidStartValue = loadoutValue();
+  app.profile.stats.raids++;
+  app.raid = new Raid(app, app.profile);
+  app.ui.mode = 'raid'; app.ui.root = $('inv');
+  app.paused = false;
+  $('pause').style.display = 'none';
+  app.input.lock();
+  $('click-to-play').style.display = 'block';
+};
+
+function loadoutValue() {
+  const lo = app.profile.loadout;
+  let v = 0;
+  for (const s of EQUIP_SLOTS) if (lo.equip[s]) v += itemValue(lo.equip[s]);
+  for (const g of [...lo.pockets, lo.secure]) for (const o of g.items) v += itemValue(o);
+  return v;
+}
+
+app.onRaidEnd = (res) => {
+  const p = app.profile, raid = app.raid;
+  app.ui.closeInventory?.();
+  app.input.unlock();
+  app.hud.endRaid();
+  renderer.domElement.style.filter = '';
+  const lines = [];
+  let title;
+  if (res.result === 'extracted') {
+    title = '탈출 성공';
+    p.stats.extracted++;
+    lines.push(`${res.detail}(으)로 빠져나왔다.`);
+    for (const n of notifyQuests(p, 'extract')) lines.push(`퀘스트: ${n}`);
+    p.health = { hp: { ...res.body.hp }, max: { ...res.body.max } };
+    for (const k of Object.keys(p.health.hp)) if (p.health.hp[k] <= 0) p.health.hp[k] = 1; // 파괴된 부위는 1로 (수술 전)
+  } else {
+    title = res.result === 'dead' ? '사망' : '작전 중 실종';
+    p.stats.died++;
+    lines.push(res.result === 'dead' ? `사인: ${res.detail}` : '30분 안에 빠져나오지 못했다.');
+    lines.push('들고 간 장비를 모두 잃었다. 보안 컨테이너만 남았다.');
+    const secure = p.loadout.secure;
+    p.loadout = newLoadout(p.secureTier);
+    p.loadout.secure = secure;
+    p.health = null;
+  }
+  const endValue = res.result === 'extracted' ? loadoutValue() : itemValueOfGrid(p.loadout.secure);
+  p.dose = Math.max(0, res.dose - BAL.radiation.betweenRaidDecay);
+  lines.push(`처치 ${res.kills} · 레이드 시간 ${fmt(res.time)} · 누적 피폭 ${Math.round(res.dose)}`);
+  lines.push(`가지고 나온 가치 ₽${Math.round(endValue).toLocaleString()} (들고 간 가치 ₽${Math.round(app.raidStartValue).toLocaleString()})`);
+  if (res.events.includes('generator_on')) lines.push('발전기를 돌렸다.');
+  if (res.events.includes('bridge_down')) lines.push('아치교를 내렸다.');
+  saveProfile(p);
+  raid.dispose();
+  app.raid = null;
+  app.ui.mode = 'hideout';
+  const r = $('result');
+  r.innerHTML = `<div class="res-box ${res.result}"><h1>${title}</h1>${lines.map((l) => `<p>${l}</p>`).join('')}<button id="res-ok">은신처로</button></div>`;
+  r.style.display = 'flex';
+  $('res-ok').onclick = () => { r.style.display = 'none'; app.hideout.tab = 'stash'; app.hideout.show(); };
+};
+const itemValueOfGrid = (g) => g.items.reduce((s, o) => s + itemValue(o), 0);
+const fmt = (t) => `${Math.floor(t / 60)}분 ${Math.floor(t % 60)}초`;
+
+// ---------- 일시정지 ----------
+function showPause() {
+  app.paused = true;
+  const pz = $('pause');
+  pz.style.display = 'flex';
+  pz.innerHTML = `<div class="pause-box"><h2>일시정지</h2>
+    <label>마우스 감도 <input id="sens" type="range" min="0.3" max="2.5" step="0.05" value="${settings.sensitivity}"></label>
+    <label>소리 크기 <input id="vol" type="range" min="0" max="1" step="0.05" value="${settings.volume}"></label>
+    <label>화면 흔들림 <input id="shk" type="range" min="0" max="1" step="0.1" value="${settings.shake}"></label>
+    <button id="resume">계속하기</button><button id="abandon" class="danger">레이드 포기 (장비를 잃는다)</button></div>`;
+  const persist = () => localStorage.setItem('game-thought.settings', JSON.stringify(settings));
+  $('sens').oninput = (e) => { settings.sensitivity = +e.target.value; persist(); };
+  $('vol').oninput = (e) => { settings.volume = +e.target.value; setMasterVolume(settings.volume); persist(); };
+  $('shk').oninput = (e) => { settings.shake = +e.target.value; if (app.raid) app.raid.effects.shakeScale = settings.shake; persist(); };
+  $('resume').onclick = () => { pz.style.display = 'none'; app.paused = false; app.input.lock(); };
+  $('abandon').onclick = () => { pz.style.display = 'none'; app.paused = false; app.raid?.endRaid('mia', '포기'); };
+}
+document.addEventListener('pointerlockchange', () => {
+  if (!app.raid) return;
+  if (document.pointerLockElement) { $('click-to-play').style.display = 'none'; return; }
+  if (!app.ui.inventoryOpen && !app.raid.ended) showPause();
+});
+renderer.domElement.addEventListener('click', () => { if (app.raid && !app.ui.inventoryOpen && !app.paused) app.input.lock(); });
+$('click-to-play').addEventListener('click', () => app.input.lock());
+
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  if (app.raid) { app.raid.updateFov(); app.raid.camera.updateProjectionMatrix(); }
+});
+
+// ---------- 소개 ----------
+function intro() {
+  const i = $('intro');
+  i.style.display = 'flex';
+  $('intro-start').onclick = () => { initAudio(); i.style.display = 'none'; app.profile.seenIntro = true; saveProfile(app.profile); app.hideout.show(); };
+  $('intro-reset').onclick = () => { if (confirm('저장 데이터를 지우고 처음부터 시작할까요?')) { app.profile = resetProfile(); app.toast('새로 시작했다'); } };
+}
+intro();
+
+// ---------- 루프 ----------
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const raid = app.raid;
+  if (raid) {
+    if (!app.paused) raid.update(dt, app.input);
+    if (app.raid) renderer.render(raid.scene, raid.camera);
+  }
+  app.input.endFrame();
+}
+requestAnimationFrame(frame);
+window.__app = app; // 디버그·자동 시험용
+import * as invApi from './sim/inventory.js';
+window.__inv = invApi;

@@ -1,0 +1,11 @@
+{
+  "_doc": "탄약 수치. damage = 알 하나당 피해, pellets = 한 발에 나가는 알 수, pelletSpread = 도, bleed = 출혈 확률, armorDamage = 방어구 내구도 피해 배율",
+  "ammo": {
+    "ammo_9_fmj":  { "damage": 50,  "penetration": 15, "pellets": 1, "bleed": 0.20, "armorDamage": 0.35 },
+    "ammo_9_ap":   { "damage": 40,  "penetration": 30, "pellets": 1, "bleed": 0.15, "armorDamage": 0.45 },
+    "ammo_762_ps": { "damage": 58,  "penetration": 35, "pellets": 1, "bleed": 0.25, "armorDamage": 0.50 },
+    "ammo_762_bp": { "damage": 52,  "penetration": 50, "pellets": 1, "bleed": 0.25, "armorDamage": 0.65 },
+    "ammo_12_buck":{ "damage": 28,  "penetration": 5,  "pellets": 8, "pelletSpread": 3.2, "bleed": 0.10, "armorDamage": 0.25 },
+    "ammo_12_slug":{ "damage": 120, "penetration": 25, "pellets": 1, "bleed": 0.40, "armorDamage": 0.70 }
+  }
+}

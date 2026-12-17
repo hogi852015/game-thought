@@ -1,0 +1,206 @@
+{
+ "_doc": "총기 수치. rpm = 분당 발사수, recoil = 발마다 [위(도), 옆(도)] 고정 패턴(끝나면 마지막 값 반복), spread = 도 단위 원형 확산. falloff = [거리m, 배율] 구간. magItem = 쓰는 탄창 아이템(null 이면 튜브 탄창: 한 발씩 장전)",
+ "weapons": {
+  "pistol_pm9": {
+   "caliber": "9mm",
+   "mode": "semi",
+   "rpm": 400,
+   "mag": 15,
+   "reload": 1.9,
+   "ammo": [
+    "ammo_9_fmj",
+    "ammo_9_ap"
+   ],
+   "spread": {
+    "hip": 1.6,
+    "ads": 0.25,
+    "move": 1.4,
+    "perShot": 0.25,
+    "max": 3.5
+   },
+   "recoil": [
+    [
+     1.6,
+     0.1
+    ],
+    [
+     1.7,
+     -0.2
+    ],
+    [
+     1.8,
+     0.3
+    ],
+    [
+     1.8,
+     -0.3
+    ]
+   ],
+   "recoilReset": 0.4,
+   "adsFov": 55,
+   "adsTime": 0.15,
+   "falloff": [
+    [
+     15,
+     1.0
+    ],
+    [
+     40,
+     0.75
+    ],
+    [
+     80,
+     0.55
+    ]
+   ],
+   "soundRadius": 100,
+   "sound": "pistol",
+   "view": {
+    "len": 0.22,
+    "color": "#2b2b2b"
+   },
+   "magItem": "mag_pm9"
+  },
+  "rifle_ak762": {
+   "caliber": "7.62",
+   "mode": "auto",
+   "rpm": 600,
+   "mag": 30,
+   "reload": 2.6,
+   "ammo": [
+    "ammo_762_ps",
+    "ammo_762_bp"
+   ],
+   "spread": {
+    "hip": 2.4,
+    "ads": 0.12,
+    "move": 2.0,
+    "perShot": 0.18,
+    "max": 4.0
+   },
+   "recoil": [
+    [
+     0.9,
+     0.0
+    ],
+    [
+     1.1,
+     0.05
+    ],
+    [
+     1.2,
+     0.1
+    ],
+    [
+     1.2,
+     0.15
+    ],
+    [
+     1.0,
+     0.25
+    ],
+    [
+     0.8,
+     0.35
+    ],
+    [
+     0.6,
+     0.3
+    ],
+    [
+     0.5,
+     -0.2
+    ],
+    [
+     0.5,
+     -0.35
+    ],
+    [
+     0.45,
+     -0.3
+    ],
+    [
+     0.45,
+     0.25
+    ],
+    [
+     0.4,
+     0.3
+    ]
+   ],
+   "recoilReset": 0.4,
+   "adsFov": 50,
+   "adsTime": 0.25,
+   "falloff": [
+    [
+     60,
+     1.0
+    ],
+    [
+     150,
+     0.8
+    ],
+    [
+     300,
+     0.6
+    ]
+   ],
+   "soundRadius": 150,
+   "sound": "rifle",
+   "view": {
+    "len": 0.72,
+    "color": "#3a2a1c"
+   },
+   "magItem": "mag_ak30"
+  },
+  "shotgun_p12": {
+   "caliber": "12ga",
+   "mode": "pump",
+   "rpm": 70,
+   "mag": 6,
+   "reload": 0.55,
+   "reloadPerShell": true,
+   "ammo": [
+    "ammo_12_buck",
+    "ammo_12_slug"
+   ],
+   "spread": {
+    "hip": 2.0,
+    "ads": 0.6,
+    "move": 1.5,
+    "perShot": 0.0,
+    "max": 2.5
+   },
+   "recoil": [
+    [
+     4.5,
+     0.4
+    ]
+   ],
+   "recoilReset": 0.6,
+   "adsFov": 58,
+   "adsTime": 0.22,
+   "falloff": [
+    [
+     10,
+     1.0
+    ],
+    [
+     25,
+     0.6
+    ],
+    [
+     50,
+     0.3
+    ]
+   ],
+   "soundRadius": 150,
+   "sound": "shotgun",
+   "view": {
+    "len": 0.8,
+    "color": "#1d1d1d"
+   },
+   "magItem": null
+  }
+ }
+}

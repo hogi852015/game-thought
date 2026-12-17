@@ -1,0 +1,440 @@
+// 레이드 한 판: 맵·적·변이체·상자·발전기·아치교·탈출·30분 타이머를 묶는다.
+import * as THREE from 'three';
+import { BAL, MAPS, ITEMS, ENEMIES, LOOT } from '../core/data.js';
+import { allBoxes, CONTAINER_SIZES } from './mapgeom.js';
+import { CollisionWorld } from './collision.js';
+import { NavGrid } from './navgrid.js';
+import { buildWorld } from './world.js';
+import { Player } from './player.js';
+import { WeaponHandler } from './weapons.js';
+import { Enemy, HITBOXES, slab } from './enemy.js';
+import { Monster } from './monster.js';
+import { Effects } from './effects.js';
+import { resolveHit, armorForPart } from '../sim/combat.js';
+import { rollLoot } from '../sim/loot.js';
+import { makeGrid, autoInsert, carryGrids, consumeItem, countItem, newLoadout } from '../sim/inventory.js';
+import { notifyQuests } from '../sim/quests.js';
+import { setListener, playHit, playUI, playStep, startLoop, loopGainFor, updateGeiger, playWhiz } from '../core/audio.js';
+import { rand, chance, pickWeighted } from '../core/rng.js';
+
+const deg = THREE.MathUtils.degToRad;
+
+export class Raid {
+  constructor(app, profile, mapId = 'riverside') {
+    this.app = app; this.profile = profile; this.settings = app.settings;
+    this.hud = app.hud; this.ui = app.ui;
+    this.map = MAPS[mapId];
+    this.loadout = profile.loadout;
+    this.time = 0; this.timeLeft = BAL.raid.seconds;
+    this.power = false; this.bridge = 'up'; this.bridgeT = 0;
+    this.ended = false; this.kills = 0; this.events = [];
+    this.startValue = 0;
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.03, 900);
+    this.scene.add(this.camera);
+    this.updateFov();
+
+    this.boxes = allBoxes(this.map);
+    this.col = new CollisionWorld(this.boxes, this.map.bounds);
+    this.nav = new NavGrid(this.map.bounds, 1);
+    this.nav.build(this.boxes);
+    for (const z of this.map.radZones) this.nav.addCostCircle(z.pos[0], z.pos[1], z.radius, z.rate * 2);
+    this.world = buildWorld(this.scene, this.map, this.boxes);
+
+    // 손전등
+    this.flashlight = new THREE.SpotLight('#fff4dd', 0, 38, deg(24), 0.45, 1.4);
+    this.flashlight.position.set(0.15, -0.1, 0); this.camera.add(this.flashlight);
+    this.flashlight.target.position.set(0, 0, -5); this.camera.add(this.flashlight.target);
+
+    // 상자(루트는 처음 열 때가 아니라 시작할 때 굴린다)
+    this.lootables = this.map.containers.map((c, i) => {
+      const [w, h, d, y] = CONTAINER_SIZES[c.type] || [1, 1, 1, 0];
+      return { kind: 'container', type: c.type, name: LOOT[c.type].name, pos: [c.pos[0], y + h / 2, c.pos[2]], grid: rollLoot(c.type), searched: false, search: LOOT[c.type].search, mesh: this.world.containerMeshes[i] };
+    });
+    this.groundPiles = [];
+
+    const spawn = this.map.playerSpawns[Math.floor(Math.random() * this.map.playerSpawns.length)];
+    this.player = new Player(this, spawn, profile);
+    this.effects = new Effects(this);
+    this.weapons = new WeaponHandler(this);
+    this.enemies = this.map.enemies.map((s, i) => new Enemy(this, s, i));
+    // 변이체: 배수로에 고정 1마리 + 레이드당 40% 확률로 다른 곳에 1마리(늦게 나타남, 미리 울음으로 예고)
+    this.monsters = [new Monster(this, this.map.monster.home)];
+    if (chance(ENEMIES.monster.spawnChanceRoaming)) {
+      const opts = this.map.monster.roamingSpawns.filter((p) => Math.hypot(p[0] - spawn.pos[0], p[1] - spawn.pos[1]) > 120);
+      if (opts.length) this.monsters.push(new Monster(this, opts[Math.floor(Math.random() * opts.length)], { dormantFor: rand(300, 1100) }));
+    }
+    this.interactables = this.map.interactables;
+    // 은신처에서 직접 채워 온 탄창은 탄 수를 안다
+    for (const g of carryGrids(this.loadout, { includeSecure: true })) for (const o of g.items) if (o.rounds) o.known = true;
+    this.loops = { wind: startLoop('wind', null) };
+    this.loops.wind.setGain(0.25);
+    this.genSoundT = 0;
+    this.extractT = 0; this.extractId = null;
+    this.ambientK = 1;
+    this.focus = null;
+    this.hud.startRaid(this);
+  }
+
+  updateFov() {
+    // 가로 시야각 95°를 기준으로 세로 시야각을 구한다(와이드 화면에서도 같은 가로 시야)
+    const a = innerWidth / innerHeight;
+    const hRef = deg(BAL.player.fovHorizontal);
+    this.baseFovV = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(hRef / 2) / Math.max(a, 1.25)));
+    this.camera.aspect = a;
+  }
+
+  // ---------- 질의 ----------
+  inDark(x, z) { return this.map.darkZones.some((d) => x > d.min[0] && x < d.max[0] && z > d.min[1] && z < d.max[1]); }
+  radRateAt(x, z) {
+    let r = 0;
+    for (const zn of this.map.radZones) { const d = Math.hypot(x - zn.pos[0], z - zn.pos[1]); if (d < zn.radius) r += zn.rate * (1 - d / zn.radius) ** 0.7; }
+    return r;
+  }
+  hasPower() { return this.power; }
+
+  // ---------- 소리 ----------
+  emitSound(pos, radius, kind, source) {
+    for (const e of this.enemies) {
+      if (e.dead || e === source) continue;
+      const d = Math.hypot(e.pos[0] - pos[0], e.pos[2] - pos[2]);
+      if (kind === 'ally' && source && source.factionId) {
+        if (e.factionId === source.factionId && d < radius && source.lastKnown) e.hear(source.lastKnown, 'ally', radius);
+        else if (d < radius) e.hear(pos, 'gunshot', radius);
+      } else if (d < radius) e.hear(pos, kind, radius);
+    }
+    if (source === 'player' || kind === 'gunshot') for (const m of this.monsters) {
+      if (m === source) continue;
+      const d = Math.hypot(m.pos[0] - pos[0], m.pos[2] - pos[2]);
+      if (d < radius * ENEMIES.monster.hearRadiusMul) m.hear(pos, kind, radius);
+    }
+  }
+  enemyStep(e, loud = 1) {
+    const inB = this.map.buildings.some((b) => e.pos[0] > b.x0 && e.pos[0] < b.x1 && e.pos[2] > b.z0 && e.pos[2] < b.z1);
+    playStep(inB ? 'concrete' : 'dirt', [e.pos[0], 0.1, e.pos[2]], (e.speedNow > 4 ? 1.3 : 0.9) * loud);
+  }
+
+  // ---------- 사격 ----------
+  shoot({ origin, dir, ammoId, falloff, shooter, tracer }) {
+    const maxD = 450;
+    const wh = this.col.raycast(origin, dir, maxD);
+    let bestT = wh ? wh.t : maxD, target = null, part = null;
+    if (shooter === 'player') {
+      for (const e of [...this.enemies, ...this.monsters]) {
+        const h = e.hitTest(origin, dir, bestT);
+        if (h && h.t < bestT) { bestT = h.t; target = e; part = h.part; }
+      }
+    } else {
+      const h = this.playerHitTest(origin, dir, bestT);
+      if (h) { bestT = h.t; target = 'player'; part = h.part; }
+      else {
+        // 머리 근처로 스쳐 가면 '휙' 소리
+        const pe = this.player.eye();
+        const v = [pe[0] - origin[0], pe[1] - origin[1], pe[2] - origin[2]];
+        const t = v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2];
+        if (t > 0 && t < bestT) {
+          const c = [origin[0] + dir[0] * t - pe[0], origin[1] + dir[1] * t - pe[1], origin[2] + dir[2] * t - pe[2]];
+          if (Math.hypot(...c) < 1.6) playWhiz([origin[0] + dir[0] * t, origin[1] + dir[1] * t, origin[2] + dir[2] * t]);
+        }
+      }
+    }
+    const end = [origin[0] + dir[0] * bestT, origin[1] + dir[1] * bestT, origin[2] + dir[2] * bestT];
+    if (tracer) this.effects.tracer([origin[0] + dir[0] * 1.5, origin[1] + dir[1] * 1.5 - 0.05, origin[2] + dir[2] * 1.5], end);
+    if (target === 'player') this.hitPlayer(part, ammoId, bestT, falloff, origin, shooter);
+    else if (target) this.hitEnemy(target, part, ammoId, bestT, falloff, end);
+    else if (wh) this.effects.impact(end, wh.normal, wh.box.mat);
+  }
+  playerHitTest(o, d, maxT) {
+    const p = this.player; if (p.body.dead) return null;
+    const scale = p.eyeHeight() / 1.65;
+    const c = Math.cos(-p.yaw), s = Math.sin(-p.yaw);
+    const ox = o[0] - p.pos[0], oz = o[2] - p.pos[2];
+    const lo = [ox * c + oz * s, (o[1] - p.pos[1]) / scale, -ox * s + oz * c];
+    const ld = [d[0] * c + d[2] * s, d[1] / scale, -d[0] * s + d[2] * c];
+    let best = null;
+    for (const [part, h] of Object.entries(HITBOXES)) {
+      const min = h.c.map((v, i) => v - h.s[i] / 2), max = h.c.map((v, i) => v + h.s[i] / 2);
+      const t = slab(lo, ld, min, max, best ? best.t : maxT);
+      if (t != null) best = { t, part };
+    }
+    return best;
+  }
+  hitEnemy(e, part, ammoId, dist, falloff, point) {
+    if (e instanceof Monster) {
+      const r = resolveHit({ ammoId, part, armorInst: null, dist, falloff });
+      e.takeDamage(r.damage, part);
+      playHit('monster', point);
+      this.effects.impact(point, [0, 0.5, 0], 'blood');
+      return;
+    }
+    const armor = part === 'thorax' ? e.armor : part === 'head' ? e.helmet : null;
+    const r = resolveHit({ ammoId, part, armorInst: armor, dist, falloff });
+    e.body.applyDamage(part, r.damage, '총상');
+    if (r.bleed) e.body.addBleed(part);
+    playHit(r.blocked ? (part === 'head' ? 'helmet' : 'armor') : part === 'head' ? 'head' : 'flesh', point);
+    this.effects.impact(point, [0, 0.4, 0], r.blocked ? 'metal' : 'blood');
+    e.onHit(this.player.pos, part);
+    if (e.body.dead && !e.dead) e.die('총상');
+  }
+  hitPlayer(part, ammoId, dist, falloff, from, shooter) {
+    const p = this.player;
+    const armor = armorForPart(this.loadout.equip, part);
+    const r = resolveHit({ ammoId, part, armorInst: armor, dist, falloff });
+    const cause = `${shooter?.f?.name || '적'}의 총격 (${BAL.body.parts[part].name})`;
+    p.body.applyDamage(part, r.damage, cause);
+    if (r.bleed) p.body.addBleed(part);
+    if (r.fracture) p.body.addFracture(part);
+    if (r.blocked) playHit(part === 'head' ? 'helmet' : 'armor', p.eye());
+    playUI('hurt');
+    if (part === 'head') playUI('tinnitus');
+    this.effects.shake(r.blocked ? 0.25 : 0.45);
+    this.hud.damage(from, p, r);
+    p.lastHurt = this.time;
+  }
+  monsterClaw(m) {
+    const p = this.player;
+    const part = pickWeighted([{ p: 'thorax', weight: 35 }, { p: 'armL', weight: 15 }, { p: 'armR', weight: 15 }, { p: 'legL', weight: 10 }, { p: 'legR', weight: 10 }, { p: 'head', weight: 15 }]).p;
+    const c = ENEMIES.monster.claw;
+    const armor = armorForPart(this.loadout.equip, part);
+    const dmg = c.damage * (armor && armor.dur > 0 ? 0.6 : 1);
+    p.body.applyDamage(part, dmg, '변이체의 공격');
+    if (chance(c.bleed)) p.body.addBleed(part);
+    if (chance(c.fracture)) p.body.addFracture(part === 'head' || part === 'thorax' ? (chance(0.5) ? 'armL' : 'legL') : part);
+    playUI('claw'); playUI('hurt');
+    this.effects.shake(0.7);
+    this.hud.damage(m.pos, p, { blocked: false });
+  }
+  explode(pos, thrower) {
+    playUI('explosion', pos);
+    this.effects.explosion(pos);
+    this.emitSound(pos, BAL.sounds.grenade, 'gunshot', thrower);
+    const p = this.player;
+    const d = Math.hypot(p.pos[0] - pos[0], p.pos[1] + 1 - pos[1], p.pos[2] - pos[2]);
+    if (d < 9 && this.col.lineClear([pos[0], pos[1] + 0.3, pos[2]], p.eye())) {
+      const k = 1 - d / 9;
+      for (const part of ['thorax', 'legL', 'legR', 'armL', 'armR', 'head']) p.body.applyDamage(part, (part === 'thorax' ? 45 : 22) * k * k, '수류탄 폭발');
+      if (k > 0.4) { p.body.addBleed('thorax'); if (chance(0.5)) p.body.addFracture('legL'); }
+      this.effects.shake(0.9 * k + 0.2);
+      this.hud.damage(pos, p, { blocked: false });
+    } else if (d < 40) this.effects.shake(0.3);
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      const de = Math.hypot(e.pos[0] - pos[0], e.pos[2] - pos[2]);
+      if (de < 7) { e.body.applyDamage('thorax', 60 * (1 - de / 7), '수류탄'); if (e.body.dead) e.die('수류탄'); }
+    }
+  }
+  onEnemyKilled(e, cause) {
+    this.kills++;
+    this.profile.stats.kills++;
+  }
+  onPlayerDeath(cause) { if (!this.ended) this.endRaid('dead', cause); }
+
+  dropOnGround(inst, note) {
+    const p = this.player.pos;
+    let pile = this.groundPiles.find((g) => Math.hypot(g.pos[0] - p[0], g.pos[2] - p[2]) < 1.8);
+    if (!pile) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.15, 0.25), new THREE.MeshStandardMaterial({ color: '#4a4336' }));
+      mesh.position.set(p[0] + Math.sin(this.player.yaw) * -0.6, p[1] + 0.08, p[2] + Math.cos(this.player.yaw) * -0.6);
+      this.scene.add(mesh);
+      pile = { kind: 'ground', name: '바닥', pos: [mesh.position.x, mesh.position.y, mesh.position.z], grid: makeGrid(10, 12), searched: true, mesh };
+      this.groundPiles.push(pile);
+    }
+    if (!autoInsert([pile.grid], inst)) { pile.grid.h += 6; autoInsert([pile.grid], inst); }
+    if (note) this.hud.note(note);
+    playUI('pickup', pile.pos);
+    return pile;
+  }
+
+  // ---------- 상호작용 ----------
+  candidates() {
+    const out = [];
+    for (const l of this.lootables) out.push({ pos: l.pos, ref: l, label: l.searched ? `${l.name} 열기` : `${l.name} 뒤지기` });
+    for (const g of this.groundPiles) if (g.grid.items.length) out.push({ pos: g.pos, ref: g, label: '바닥에 떨어진 물건' });
+    for (const e of this.enemies) if (e.dead && e.lootGrid) out.push({ pos: [e.pos[0], 0.3, e.pos[2]], ref: e, label: `${e.f.name} 시체 뒤지기`, body: true });
+    for (const m of this.monsters) if (m.dead && m.lootGrid) out.push({ pos: [m.pos[0], 0.4, m.pos[2]], ref: m, label: '변이체 사체 뒤지기', body: true });
+    for (const it of this.interactables) {
+      const p = [it.pos[0], it.pos[1] + it.size[1] * 0.6, it.pos[2]];
+      if (it.kind === 'generator') out.push({ pos: p, ref: it, label: this.power ? '발전기 (가동 중)' : '발전기 가동 (연료통 필요, 10초)' });
+      if (it.kind === 'bridge_console') out.push({ pos: p, ref: it, label: this.bridge !== 'up' ? '다리 제어 콘솔 (작동 중)' : this.power ? '아치교 내리기' : '다리 제어 콘솔 (전기 없음)' });
+    }
+    return out;
+  }
+  updateFocus() {
+    const eye = this.player.eye();
+    const f = this.player.forward();
+    let best = null, bestScore = 1e9;
+    for (const c of this.candidates()) {
+      const v = [c.pos[0] - eye[0], c.pos[1] - eye[1], c.pos[2] - eye[2]];
+      const d = Math.hypot(...v);
+      if (d > 2.6) continue;
+      const cos = (v[0] * f[0] + v[1] * f[1] + v[2] * f[2]) / d;
+      if (cos < Math.cos(deg(c.body ? 40 : 34))) continue;
+      const score = (1 - cos) * 10 + d * 0.2;
+      if (score < bestScore) { bestScore = score; best = c; }
+    }
+    this.focus = best;
+  }
+  interact() {
+    const c = this.focus; if (!c) return;
+    const p = this.player, r = c.ref;
+    if (r.kind === 'container' || r.kind === 'ground' || c.body) {
+      const lootTarget = { name: c.body ? (r.f ? `${r.f.name} 시체` : '변이체 사체') : r.name, grid: r.grid || r.lootGrid };
+      if (r.searched || r.kind === 'ground') { this.ui.openInventory(lootTarget); playUI('rustle'); return; }
+      const dur = BAL.raid.searchSeconds[r.search || 'medium'];
+      playUI('rustle');
+      this.emitSound(p.pos, BAL.sounds.containerOpen, 'search', 'player');
+      p.startAction({ name: '뒤지는 중', dur, moveMul: 0.3, anchor: [...p.pos], onDone: () => { r.searched = true; this.ui.openInventory(lootTarget); } });
+      return;
+    }
+    if (r.kind === 'generator') {
+      if (this.power) return this.hud.note('발전기는 이미 돌아가고 있다');
+      if (!countItem(carryGrids(this.loadout, { includeSecure: true }), 'fuel_can')) return this.hud.note('연료통이 있어야 발전기를 돌릴 수 있다');
+      playUI('clank', r.pos);
+      p.startAction({ name: '연료를 넣고 발전기 가동', dur: r.holdSeconds, moveMul: 0, anchor: [...p.pos], onDone: () => this.startGenerator() });
+      return;
+    }
+    if (r.kind === 'bridge_console') {
+      if (this.bridge !== 'up') return this.hud.note('다리가 이미 움직였다');
+      if (!this.power) { playUI('click'); return this.hud.note('콘솔에 전기가 들어오지 않는다. 본관 발전기를 돌려야 한다'); }
+      p.startAction({ name: '레버 당기기', dur: r.holdSeconds, moveMul: 0, anchor: [...p.pos], onDone: () => this.startBridge() });
+    }
+  }
+  startGenerator() {
+    const g = carryGrids(this.loadout, { includeSecure: true });
+    if (!consumeItem(g, 'fuel_can', 1)) return;
+    this.power = true;
+    this.effects.shake(0.5);
+    playUI('clank', this.map.interactables[0].pos);
+    const gen = this.interactables.find((i) => i.kind === 'generator');
+    this.loops.generator = startLoop('generator', [gen.pos[0], 1, gen.pos[2]]);
+    this.world.generatorLamp.material.emissive.set('#40ff40');
+    // 조명이 차례로 들어온다
+    this.world.lights.forEach((l, i) => { l.delay = 0.6 + i * 0.35; });
+    this.hud.bigNote('발전기 가동 — 발전소에 전기가 들어왔다');
+    this.events.push('generator_on');
+    this.questNotes(notifyQuests(this.profile, 'event', 'generator_on'));
+    this.ui.refresh();
+  }
+  startBridge() {
+    this.bridge = 'lowering'; this.bridgeT = 0;
+    const br = this.map.bridge;
+    const c = [(br.x0 + br.x1) / 2, 4, (br.z0 + br.z1) / 2];
+    this.loops.alarm = startLoop('alarm', c);
+    this.loops.machinery = startLoop('machinery', c);
+    this.effects.shake(0.6);
+    this.world.consoleLever.rotation.x = -0.8;
+    this.world.consoleScreen.material.emissive.set('#c03020');
+    this.hud.bigNote('아치교가 내려가기 시작했다 — 근처 적이 몰려온다');
+    this.bridgeSoundT = 0;
+  }
+  questNotes(list) { for (const n of list) this.hud.note(`퀘스트: ${n}`, 6); }
+
+  // ---------- 매 프레임 ----------
+  update(dt, input) {
+    if (this.ended) return;
+    this.time += dt;
+    this.timeLeft -= dt;
+    const uiOpen = this.ui.inventoryOpen || this.app.paused;
+    const p = this.player;
+    if (!this.app.paused) {
+      if (input.wasPressed('Tab')) { if (this.ui.inventoryOpen) this.ui.closeInventory(); else this.ui.openInventory(null); }
+      if (!uiOpen) {
+        if (input.wasPressed('KeyF')) this.interact();
+        if (input.wasPressed('KeyH')) p.quickHeal();
+        if (input.wasPressed('KeyO')) this.hud.showExtracts(this);
+      }
+    }
+    if (p.action?.anchor && Math.hypot(p.pos[0] - p.action.anchor[0], p.pos[2] - p.action.anchor[2]) > 1.5) p.cancelAction(true);
+    p.update(dt, input, uiOpen);
+    this.weapons.update(dt, input, uiOpen);
+    for (const e of this.enemies) e.update(dt);
+    for (const m of this.monsters) m.update(dt);
+    this.effects.update(dt, this.camera);
+    this.updateFocus();
+    this.updateMapState(dt);
+    this.updateExtract(dt);
+    if (this.timeLeft <= 0) this.endRaid('mia', '시간 초과');
+
+    // 카메라
+    const eye = p.eye();
+    const [rp, ry] = this.weapons.recoilOffset();
+    const sh = this.effects.shakeOffset;
+    this.camera.position.set(eye[0], eye[1], eye[2]);
+    this.camera.rotation.set(p.pitch + rp + sh[0], p.yaw + ry + sh[1], sh[2], 'YXZ');
+    const targetFov = THREE.MathUtils.lerp(this.baseFovV, this.weapons.adsFovV(), this.weapons.adsT);
+    if (Math.abs(this.camera.fov - targetFov) > 0.01) { this.camera.fov = targetFov; this.camera.updateProjectionMatrix(); }
+    this.flashlight.intensity = p.flashlight ? 30 : 0;
+    const f = p.forward();
+    setListener(eye, f);
+    this.world.update(dt, p.pos);
+    // 어둠: 배수로·냉각탑 안은 빛이 거의 없다
+    const dark = this.inDark(p.pos[0], p.pos[2]), inside = p.indoors();
+    const targetK = dark ? 0.08 : inside ? 0.55 : 1;
+    this.ambientK += (targetK - this.ambientK) * Math.min(1, dt * 2);
+    this.world.hemi.intensity = 1.6 * this.ambientK + (this.power && inside && !dark ? 0.25 : 0);
+    this.world.sun.intensity = 2.0 * Math.max(0.15, this.ambientK);
+    // 가이거
+    updateGeiger(dt, p.radRate * 3 * p.radProtection() + (p.radRate > 0 ? 0.6 : 0));
+    this.hud.update(this, dt);
+  }
+  updateMapState(dt) {
+    for (const l of this.world.lights) {
+      if (!this.power) continue;
+      if (l.delay > 0) { l.delay -= dt; if (l.delay <= 0) { l.light.intensity = l.group === 'bridge' ? 18 : 22; l.mat.emissive.set('#ffd9a0'); playUI('click', l.light.position.toArray()); } }
+    }
+    if (this.power) {
+      this.genSoundT -= dt;
+      if (this.genSoundT <= 0) { const g = this.interactables.find((i) => i.kind === 'generator'); this.emitSound(g.pos, BAL.sounds.generator, 'machine', null); this.genSoundT = 5; }
+      if (this.world.elevatorLight) this.world.elevatorLight.material.emissive.set('#30ff60');
+      const g = this.loops.generator; if (g) g.setGain(loopGainFor(g.pos ?? [0, 0, 0], 80) * 0.5);
+    }
+    if (this.bridge === 'lowering') {
+      this.bridgeT += dt;
+      const dur = this.map.bridge.lowerSeconds;
+      this.world.setBridge(Math.min(1, this.bridgeT / dur));
+      this.bridgeSoundT -= dt;
+      const br = this.map.bridge, c = [(br.x0 + br.x1) / 2, 0, (br.z0 + br.z1) / 2];
+      if (this.bridgeSoundT <= 0) { this.emitSound(c, BAL.sounds.bridge, 'machine', null); this.bridgeSoundT = 4; }
+      const gain = loopGainFor([c[0], 4, c[2]], 260);
+      this.loops.alarm.setGain(gain * 0.35); this.loops.machinery.setGain(gain * 0.6);
+      if (this.bridgeT >= dur) {
+        this.bridge = 'down';
+        for (const b of this.boxes) if (b.tag === 'bridge_gate') b.disabled = true;
+        this.nav.build(this.boxes);
+        for (const z of this.map.radZones) this.nav.addCostCircle(z.pos[0], z.pos[1], z.radius, z.rate * 2);
+        this.loops.alarm.stop(); this.loops.machinery.stop();
+        playUI('clank', c); this.effects.shake(0.4);
+        this.hud.bigNote('아치교가 내려왔다 — 강 건너로 갈 수 있다');
+        this.events.push('bridge_down');
+        this.questNotes(notifyQuests(this.profile, 'event', 'bridge_down'));
+      }
+    }
+  }
+  updateExtract(dt) {
+    const p = this.player.pos;
+    let inZone = null;
+    for (const e of this.map.extracts) if (Math.hypot(p[0] - e.pos[0], p[2] - e.pos[1]) < e.radius) inZone = e;
+    if (!inZone) { this.extractT = 0; this.extractId = null; this.hud.extract(null); return; }
+    if (inZone.requires === 'power' && !this.power) { this.hud.extract({ name: inZone.name, blocked: '전기가 들어와야 엘리베이터가 움직인다' }); this.extractT = 0; return; }
+    if (this.extractId !== inZone.id) { this.extractId = inZone.id; this.extractT = 0; playUI('beep'); }
+    this.extractT += dt;
+    const left = BAL.raid.extractSeconds - this.extractT;
+    if (Math.floor(left + dt) !== Math.floor(left)) playUI('beep');
+    this.hud.extract({ name: inZone.name, left });
+    if (left <= 0) this.endRaid('extracted', inZone.name);
+  }
+
+  endRaid(result, detail) {
+    if (this.ended) return;
+    this.ended = true;
+    for (const l of Object.values(this.loops)) l?.stop?.();
+    const p = this.player;
+    this.weapons.stopLoading?.(false);
+    this.app.onRaidEnd({ result, detail, kills: this.kills, time: this.time, dose: p.dose, body: p.body, events: this.events });
+  }
+  dispose() {
+    this.scene.traverse((o) => { o.geometry?.dispose?.(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.map?.dispose?.(); m.dispose?.(); }); });
+  }
+}
+export { newLoadout };

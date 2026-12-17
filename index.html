@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Game Thought — 강변 화력발전소 (첫 플레이 버전)</title>
+</head>
+<body>
+<div id="game"></div>
+
+<div id="hud">
+  <div id="vignette"></div>
+  <div id="dmg-dir"><div></div></div>
+  <div id="notes"></div>
+  <div id="big-note"></div>
+  <div id="subtitle"></div>
+  <div id="prompt"></div>
+  <div id="extract"></div>
+  <div id="extract-list"></div>
+  <div id="center-progress">
+    <svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" class="ring-bg"/><circle id="ring-fg" cx="22" cy="22" r="18" class="ring-fg" stroke-dasharray="113" stroke-dashoffset="113"/></svg>
+    <div id="center-label"></div>
+  </div>
+  <div id="bottom-left"><div id="body-fig"></div><div id="stamina"><div id="stamina-fill"></div></div></div>
+  <div id="status"></div>
+</div>
+
+<div id="inv"></div>
+<div id="hideout"></div>
+<div id="result"></div>
+<div id="pause"></div>
+<div id="click-to-play">클릭해서 계속</div>
+<div id="toasts"></div>
+
+<div id="intro">
+  <div class="intro-box">
+    <h1>강변 화력발전소</h1>
+    <p class="muted">하드코어 PvE 익스트랙션 루트 FPS · 첫 플레이 버전</p>
+    <p>방사능 낙진이 덮친 분쟁지대. 봉쇄선 안으로 들어가 물자를 챙기고 <b>30분 안에 살아서</b> 빠져나와야 한다. 죽으면 들고 간 장비를 잃는다. 보안 컨테이너 안의 물건만 남는다.</p>
+    <p>본관 발전기에 연료통을 넣어 전기를 살리고, 다리 제어실에서 아치교를 내리면 강 건너 청소부 구역으로 가는 길이 열린다. 다리가 내려가는 소리에는 적이 모여든다.</p>
+    <p class="muted">화면에 남은 탄 수는 나오지 않는다. V로 탄창을, B로 약실을 확인한다. 헤드폰을 쓰면 소리로 적의 위치를 알 수 있다.</p>
+    <button id="intro-start">은신처로</button>
+    <button id="intro-reset" class="danger small">저장 지우기</button>
+  </div>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

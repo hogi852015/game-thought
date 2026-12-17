@@ -1,0 +1,41 @@
+{
+  "_doc": "팩션별 AI 수치와 장비. 행동 구조(FSM)는 같고 숫자와 성향만 다르다",
+  "factions": {
+    "bandit": {
+      "name": "밴딧", "color": "#6b5a43", "accent": "#3c3326",
+      "reaction": 0.6, "aimError": 2.4, "burst": [2, 4], "burstPause": [0.7, 1.4],
+      "walkSpeed": 2.4, "runSpeed": 5.2, "retreatHpFrac": 0.4,
+      "hearsAndSwarms": true, "leash": 140, "grenades": 0, "suppress": false, "holdZone": false,
+      "barks": { "spot": "저기다!", "hit": "으악!", "search": "어디 갔어...", "retreat": "빠져!" },
+      "loadouts": [
+        { "weight": 5, "weapon": "pistol_pm9", "ammo": "ammo_9_fmj", "armor": null, "helmet": null },
+        { "weight": 4, "weapon": "shotgun_p12", "ammo": "ammo_12_buck", "armor": null, "helmet": null },
+        { "weight": 3, "weapon": "rifle_ak762", "ammo": "ammo_762_ps", "armor": "vest_c2", "helmet": null },
+        { "weight": 1, "weapon": "rifle_ak762", "ammo": "ammo_762_ps", "armor": "vest_c2", "helmet": "helmet_c3" }
+      ],
+      "lootTable": "body_bandit"
+    },
+    "cleaner": {
+      "name": "청소부", "color": "#1d2226", "accent": "#0d0f11",
+      "reaction": 0.35, "aimError": 1.2, "burst": [3, 5], "burstPause": [0.5, 1.0],
+      "walkSpeed": 2.2, "runSpeed": 5.0, "retreatHpFrac": 0.0,
+      "hearsAndSwarms": false, "leash": 70, "grenades": 1, "suppress": true, "holdZone": true,
+      "barks": { "spot": "접촉!", "hit": "피격!", "search": "구역 수색.", "retreat": "" },
+      "loadouts": [
+        { "weight": 3, "weapon": "rifle_ak762", "ammo": "ammo_762_bp", "armor": "vest_c4", "helmet": "helmet_c4" },
+        { "weight": 2, "weapon": "rifle_ak762", "ammo": "ammo_762_ps", "armor": "vest_c5", "helmet": "helmet_c4" },
+        { "weight": 1, "weapon": "shotgun_p12", "ammo": "ammo_12_slug", "armor": "vest_c4", "helmet": "helmet_c3" }
+      ],
+      "lootTable": "body_cleaner"
+    }
+  },
+  "monster": {
+    "name": "변이체", "hp": 400, "headMul": 2.0,
+    "speedWander": 1.6, "speedStalk": 3.2, "speedCharge": 7.5,
+    "claw": { "damage": 42, "range": 1.8, "cooldown": 1.1, "bleed": 0.75, "fracture": 0.35 },
+    "hearRadiusMul": 1.4, "chargeDistance": 16, "retreatDamage": 160, "retreatWindow": 6,
+    "warnSeconds": [15, 30],
+    "spawnChanceRoaming": 0.4,
+    "lootTable": "body_monster"
+  }
+}

@@ -1,0 +1,250 @@
+// 은신처: 창고·장비, 상인 3명(사고팔기, 신뢰 레벨), 퀘스트, 의사 치료, 출격.
+import { ITEMS, WEAPONS, TRADERS, QUESTS, BAL, AMMO } from '../core/data.js';
+import { newItem, autoInsert, findItems, removeFrom, carryGrids, itemValue, makeGrid, place, canPlace } from '../sim/inventory.js';
+import { questState, acceptQuest, objectivesDone } from '../sim/quests.js';
+import { traderLevel, saveProfile } from '../core/profile.js';
+import { Body, PART_IDS } from '../sim/body.js';
+import { playUI } from '../core/audio.js';
+
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const won = (n) => `₽${Math.round(n).toLocaleString()}`;
+
+export class Hideout {
+  constructor(root, app) {
+    this.root = root; this.app = app;
+    this.tab = 'stash'; this.trader = 'neutral';
+  }
+  get p() { return this.app.profile; }
+  show() { this.root.style.display = 'flex'; this.render(); }
+  hide() { this.root.style.display = 'none'; }
+  save() { saveProfile(this.p); }
+
+  render() {
+    const r = this.root; r.innerHTML = '';
+    const top = el('div', 'h-top');
+    top.appendChild(el('div', 'h-title', '은신처 <small>봉쇄선 밖 폐주유소</small>'));
+    const tabs = el('div', 'h-tabs');
+    for (const [id, name] of [['stash', '창고·장비'], ['traders', '상인'], ['quests', '퀘스트'], ['medic', '치료'], ['raid', '출격']]) {
+      const b = el('button', this.tab === id ? 'on' : '', name);
+      b.onclick = () => { this.tab = id; playUI('click'); this.render(); };
+      tabs.appendChild(b);
+    }
+    top.appendChild(tabs);
+    top.appendChild(el('div', 'h-money', `${won(this.p.money)}`));
+    r.appendChild(top);
+    const body = el('div', 'h-body'); r.appendChild(body);
+    this[`render_${this.tab}`](body);
+    this.save();
+  }
+
+  // ---------- 창고 ----------
+  render_stash(body) {
+    const inv = el('div', 'h-inv'); body.appendChild(inv);
+    const stash = this.p.stash;
+    const right = el('div');
+    right.appendChild(el('h3', null, `창고 (${stash.w}×${stash.h})`));
+    const sc = el('div', 'loot-scroll tall'); right.appendChild(sc);
+    this.app.ui.mountHideout(inv, { element: right });
+    sc.appendChild(this.app.ui.gridEl(stash, { owner: 'loot' }));
+    this.app.ui.loot = { grid: stash, element: right };
+    body.appendChild(el('p', 'muted', '끌어서 옮기기(R 회전) · 더블클릭 빠른 이동 · 우클릭 메뉴. 탄을 탄창 위에 놓으면 채워진다. 레이드에서 죽으면 장비·주머니·조끼·배낭은 잃고 보안 컨테이너만 남는다.'));
+  }
+
+  // ---------- 상인 ----------
+  render_traders(body) {
+    const wrap = el('div', 'h-traders'); body.appendChild(wrap);
+    const list = el('div', 'tr-list'); wrap.appendChild(list);
+    for (const [id, t] of Object.entries(TRADERS.traders)) {
+      const lv = traderLevel(this.p, id, TRADERS.levels);
+      const b = el('div', 'tr-card' + (this.trader === id ? ' on' : ''), `<b>${t.name}</b><br><small>신뢰 레벨 ${lv} · 신뢰도 ${(this.p.rep[id] || 0).toFixed(2)}</small>`);
+      b.onclick = () => { this.trader = id; this.render(); };
+      list.appendChild(b);
+    }
+    const t = TRADERS.traders[this.trader];
+    const lv = traderLevel(this.p, this.trader, TRADERS.levels);
+    const main = el('div', 'tr-main'); wrap.appendChild(main);
+    main.appendChild(el('p', 'muted', t.desc));
+    main.appendChild(el('h3', null, '판매 물품'));
+    const goods = el('div', 'goods');
+    for (const [id, need, mul] of t.sells) {
+      const d = ITEMS[id]; const price = Math.round(d.price * mul * (d.stack ? Math.min(d.stack, 30) : 1));
+      const qty = d.stack ? Math.min(d.stack, 30) : 1;
+      const row = el('div', 'good' + (lv < need ? ' locked' : ''));
+      row.appendChild(el('span', 'g-name', `${d.name}${qty > 1 ? ` ×${qty}` : ''}`));
+      row.appendChild(el('span', 'g-meta', `${d.w}×${d.h} · ${d.weight}kg${AMMO[id] ? ` · 피해 ${AMMO[id].damage} 관통 ${AMMO[id].penetration}` : ''}${d.class ? ` · ${d.class}등급` : ''}`));
+      const btn = el('button', null, lv < need ? `레벨 ${need}` : won(price));
+      btn.disabled = lv < need || this.p.money < price;
+      btn.onclick = () => this.buy(id, qty, price);
+      row.appendChild(btn); goods.appendChild(row);
+    }
+    if (this.trader === 'neutral') {
+      for (const u of TRADERS.secureUpgrades) {
+        const sizes = Object.keys(BAL.player.secureSizes);
+        const owned = sizes.indexOf(this.p.secureTier) >= sizes.indexOf(u.tier);
+        const row = el('div', 'good' + (lv < u.level ? ' locked' : ''));
+        row.appendChild(el('span', 'g-name', u.name));
+        row.appendChild(el('span', 'g-meta', '죽어도 지켜지는 칸을 늘린다'));
+        const btn = el('button', null, owned ? '보유' : lv < u.level ? `레벨 ${u.level}` : won(u.price));
+        btn.disabled = owned || lv < u.level || this.p.money < u.price;
+        btn.onclick = () => { this.p.money -= u.price; this.upgradeSecure(u.tier); this.render(); };
+        row.appendChild(btn); goods.appendChild(row);
+      }
+    }
+    main.appendChild(goods);
+    // 팔기: 창고
+    const sell = el('div', 'tr-sell'); wrap.appendChild(sell);
+    sell.appendChild(el('h3', null, '팔기'));
+    const drop = el('div', 'sell-drop', `여기에 끌어다 놓으면 ${t.name}에게 판다 (기준가의 ${Math.round(t.buyRate * 100)}%)`);
+    drop.dataset.drop = 'sell';
+    sell.appendChild(drop);
+    sell.appendChild(el('p', 'muted', '창고 아이템을 우클릭해도 팔 수 있다.'));
+    const sc = el('div', 'loot-scroll'); sell.appendChild(sc);
+    this.app.ui.mode = 'hideout'; this.app.ui.root = null; this.app.ui.loot = { grid: this.p.stash };
+    sc.appendChild(this.app.ui.gridEl(this.p.stash, { owner: 'loot' }));
+  }
+  traderBuys(traderId, inst) {
+    const t = TRADERS.traders[traderId], d = ITEMS[inst.id];
+    if (t.buys === 'all') return true;
+    return t.buys.includes(d.type) || t.buys.includes(d.id);
+  }
+  sellPrice(traderId, inst) { return Math.round(itemValue(inst) * TRADERS.traders[traderId].buyRate); }
+  sell(inst, src) {
+    const tid = this.tab === 'traders' ? this.trader : 'neutral';
+    if (!this.traderBuys(tid, inst)) { this.app.toast(`${TRADERS.traders[tid].name}은(는) 이걸 사지 않는다`); return; }
+    if (inst.grids && inst.grids.some((g) => g.items.length)) { this.app.toast('안에 든 걸 먼저 빼야 한다'); return; }
+    const price = this.sellPrice(tid, inst);
+    if (src.slot) this.p.loadout.equip[src.slot] = null; else removeFrom(src.grid, inst);
+    this.p.money += price;
+    playUI('pickup');
+    this.app.toast(`${ITEMS[inst.id].name} 판매 +${won(price)}`);
+    this.render();
+  }
+  buy(id, qty, price) {
+    const d = ITEMS[id];
+    const inst = newItem(id, { count: qty });
+    if (d.type === 'weapon' && WEAPONS[id].magItem) inst.mag = newItem(WEAPONS[id].magItem);
+    if (!autoInsert([this.p.stash], inst)) { this.app.toast('창고에 자리가 없다'); return; }
+    this.p.money -= price;
+    playUI('pickup');
+    this.app.toast(`${d.name} 구매`);
+    this.render();
+  }
+  upgradeSecure(tier) {
+    const [w, h] = BAL.player.secureSizes[tier];
+    const old = this.p.loadout.secure;
+    const g = makeGrid(w, h);
+    for (const it of old.items) if (canPlace(g, it, it.x, it.y, it.rot, null)) place(g, it, it.x, it.y, it.rot); else autoInsert([g, this.p.stash], it);
+    this.p.loadout.secure = g; this.p.secureTier = tier;
+    this.app.toast(`보안 컨테이너가 ${w}×${h}로 커졌다`);
+  }
+
+  // ---------- 퀘스트 ----------
+  render_quests(body) {
+    const wrap = el('div', 'quests'); body.appendChild(wrap);
+    for (const q of QUESTS) {
+      const st = questState(this.p, q);
+      const t = TRADERS.traders[q.trader];
+      const card = el('div', 'quest ' + st);
+      card.appendChild(el('div', 'q-head', `<b>${q.name}</b> <small>${t.name}</small> <span class="q-st">${{ locked: '잠김', available: '받을 수 있음', active: '진행 중', done: '완료' }[st]}</span>`));
+      card.appendChild(el('p', 'q-text', `“${q.text}”`));
+      const obj = el('ul');
+      q.objectives.forEach((o, i) => {
+        const prog = this.p.quests[q.id]?.progress?.[i] ?? 0;
+        let txt = o.text;
+        if (o.type === 'handover') { const have = this.countEverywhere(o.item); txt += ` (가진 것 ${have})`; }
+        else if (st === 'active' || st === 'done') txt += ` (${Math.min(prog, o.count)}/${o.count})`;
+        obj.appendChild(el('li', st === 'done' || prog >= o.count ? 'ok' : '', txt));
+      });
+      card.appendChild(obj);
+      const rw = q.rewards;
+      card.appendChild(el('div', 'q-rew', `보상: ${won(rw.money)} · 신뢰도 +${rw.rep}${rw.items.length ? ' · ' + rw.items.map(([id, n]) => `${ITEMS[id].name}${n > 1 ? '×' + n : ''}`).join(', ') : ''}${rw.secureTier ? ' · 보안 컨테이너 2×3' : ''}`));
+      if (st === 'available') { const b = el('button', null, '퀘스트 받기'); b.onclick = () => { acceptQuest(this.p, q.id); playUI('zip'); this.render(); }; card.appendChild(b); }
+      if (st === 'active') {
+        const ho = q.objectives.find((o) => o.type === 'handover');
+        const can = objectivesDone(this.p, q) && (!ho || this.countEverywhere(ho.item) >= ho.count);
+        const b = el('button', null, ho ? `${ITEMS[ho.item].name} ${ho.count}개 넘기고 완료` : '완료 보고');
+        b.disabled = !can; b.onclick = () => this.completeQuest(q); card.appendChild(b);
+      }
+      wrap.appendChild(card);
+    }
+  }
+  allGrids() { return [this.p.stash, ...carryGrids(this.p.loadout, { includeSecure: true })]; }
+  countEverywhere(id) { let n = 0; for (const { inst } of findItems(this.allGrids(), (o) => o.id === id)) n += inst.count ?? 1; return n; }
+  completeQuest(q) {
+    const ho = q.objectives.find((o) => o.type === 'handover');
+    if (ho) {
+      let left = ho.count;
+      for (const { grid, inst } of findItems(this.allGrids(), (o) => o.id === ho.item)) { if (left <= 0) break; removeFrom(grid, inst); left--; }
+    }
+    const rw = q.rewards;
+    this.p.money += rw.money;
+    this.p.rep[q.trader] = (this.p.rep[q.trader] || 0) + rw.rep;
+    for (const [id, n] of rw.items) {
+      const d = ITEMS[id];
+      if (d.stack) autoInsert([this.p.stash], newItem(id, { count: n }));
+      else for (let i = 0; i < n; i++) autoInsert([this.p.stash], newItem(id));
+    }
+    if (rw.secureTier) this.upgradeSecure(rw.secureTier);
+    this.p.quests[q.id].status = 'done';
+    playUI('beep');
+    this.app.toast(`퀘스트 완료: ${q.name}`);
+    this.render();
+  }
+
+  // ---------- 치료 ----------
+  render_medic(body) {
+    const B = this.app.profileBody();
+    const wrap = el('div', 'medic'); body.appendChild(wrap);
+    wrap.appendChild(el('h3', null, '의사 레나의 진료소'));
+    let missing = 0, destroyed = 0;
+    for (const part of PART_IDS) {
+      const row = el('div', 'hp-row');
+      row.appendChild(el('span', 'hp-name', BAL.body.parts[part].name));
+      row.appendChild(el('span', 'hp-num', `${Math.ceil(Math.max(0, B.hp[part]))} / ${Math.round(BAL.body.parts[part].hp)}`));
+      wrap.appendChild(row);
+      missing += BAL.body.parts[part].hp - Math.max(0, B.hp[part]);
+      if (B.hp[part] <= 0) destroyed++;
+    }
+    const cost = Math.round(missing * 45 + destroyed * 15000);
+    const b = el('button', null, missing > 0.5 ? `모두 치료 ${won(cost)}` : '다친 곳이 없다');
+    b.disabled = missing <= 0.5 || this.p.money < cost;
+    b.onclick = () => { this.p.money -= cost; this.p.health = null; playUI('zip'); this.app.toast('치료를 받았다'); this.render(); };
+    wrap.appendChild(b);
+    wrap.appendChild(el('h3', null, '방사능'));
+    wrap.appendChild(el('p', null, `누적 피폭 ${Math.round(this.p.dose)} / ${BAL.radiation.maxDose}. 레이드를 한 번 다녀올 때마다 ${BAL.radiation.betweenRaidDecay}씩 저절로 줄어든다.`));
+    const dc = Math.round(this.p.dose * 120);
+    const b2 = el('button', null, this.p.dose > 1 ? `해독 치료 ${won(dc)}` : '피폭 없음');
+    b2.disabled = this.p.dose <= 1 || this.p.money < dc;
+    b2.onclick = () => { this.p.money -= dc; this.p.dose = 0; this.app.toast('해독 치료를 받았다'); this.render(); };
+    wrap.appendChild(b2);
+  }
+
+  // ---------- 출격 ----------
+  render_raid(body) {
+    const lo = this.p.loadout;
+    const wrap = el('div', 'deploy'); body.appendChild(wrap);
+    const card = el('div', 'map-card');
+    card.innerHTML = `<h2>강변 화력발전소</h2><p>강을 낀 화력발전소 단지. 본관 발전기를 돌리면 다리 제어실에 전기가 들어오고, 아치교를 내리면 강 건너 청소부 구역으로 가는 길이 열린다. 오염된 여울과 지하 배수로로도 건널 수 있다.</p>
+      <ul><li>레이드 시간 30분</li><li>적: 밴딧, 청소부(강 건너), 드물게 변이체</li><li>탈출구: 서쪽 검문소, 철도 터널, 부두 보트(강 건너), 화물 엘리베이터(전력 필요)</li></ul>`;
+    wrap.appendChild(card);
+    const warn = [];
+    if (!lo.equip.primary && !lo.equip.secondary) warn.push('총이 없다');
+    const meds = findItems(carryGrids(lo), (o) => ITEMS[o.id].type === 'med').length;
+    if (!meds) warn.push('의약품이 없다');
+    const w = lo.equip.primary || lo.equip.secondary;
+    if (w && WEAPONS[w.id].magItem && !w.mag) warn.push(`${ITEMS[w.id].name}에 탄창이 없다`);
+    if (w && WEAPONS[w.id].magItem && w.mag && !w.mag.rounds.length && !w.chamber) warn.push('탄창이 비어 있다');
+    const B = this.app.profileBody();
+    if (B.total() < B.maxTotal() * 0.6) warn.push('몸이 많이 다쳤다 (치료 탭)');
+    if (warn.length) wrap.appendChild(el('div', 'warns', warn.map((x) => `⚠ ${x}`).join('<br>')));
+    const keys = el('div', 'keys');
+    keys.innerHTML = `<b>조작</b><br>WASD 이동 · Shift 달리기 · C 앉기 · Space 점프 · 마우스 조준, 우클릭 정조준, 좌클릭 사격<br>
+      R 재장전 (두 번 빠르게: 빠른 재장전, 빼낸 탄창은 바닥에) · V 탄창 확인 · B 약실 확인 · X 샷건 장전 탄 바꾸기<br>
+      1/2 무기 바꾸기 · F 상호작용(뒤지기, 발전기, 레버) · Tab 인벤토리 · H 빠른 치료 · T 손전등 · O 탈출구·시간 확인 · Esc 일시정지<br>
+      삽탄: 인벤토리에서 탄을 탄창 위로 끌어 놓는다. 사격 버튼을 누르면 멈춘다.`;
+    wrap.appendChild(keys);
+    const go = el('button', 'go', '출격');
+    go.onclick = () => this.app.startRaid();
+    wrap.appendChild(go);
+  }
+}

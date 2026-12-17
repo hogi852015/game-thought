@@ -1,0 +1,260 @@
+// 플레이어: 이동(걷기·달리기·앉기·점프), 시점, 스태미나, 무게, 부위별 체력, 방사능, 의약품 사용.
+import * as THREE from 'three';
+import { BAL, ITEMS } from '../core/data.js';
+import { Body } from '../sim/body.js';
+import { loadoutWeight, carryGrids, consumeItem, findItems, removeFrom } from '../sim/inventory.js';
+import { playStep, playUI } from '../core/audio.js';
+import { clamp, lerp } from '../core/rng.js';
+
+const P = BAL.player;
+
+export class Player {
+  constructor(raid, spawn, profile) {
+    this.raid = raid;
+    this.pos = [spawn.pos[0], 0, spawn.pos[1]];
+    this.vel = [0, 0, 0];
+    this.yaw = THREE.MathUtils.degToRad(spawn.yaw ?? 0); this.pitch = 0;
+    this.crouch = 0; this.crouchTarget = 0;
+    this.moveState = { onGround: true };
+    this.stamina = P.stamina.max; this.staminaDelay = 0;
+    this.body = new Body();
+    if (profile.health) { Object.assign(this.body.hp, profile.health.hp); Object.assign(this.body.max, profile.health.max); }
+    this.dose = profile.dose || 0;
+    this.iodine = 0;
+    this.action = null; // 의약품 사용 등 시간 걸리는 행동
+    this.stepDist = 0;
+    this.speedNow = 0;
+    this.flashlight = false;
+    this.lastHurt = -10;
+    this.radRate = 0;
+    this.sprinting = false;
+  }
+  get loadout() { return this.raid.loadout; }
+  eyeHeight() { return lerp(P.height - 0.1, P.crouchHeight - 0.1, this.crouch); }
+  eye() { return [this.pos[0], this.pos[1] + this.eyeHeight(), this.pos[2]]; }
+  forward() { return [-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch)]; }
+  weight() { return loadoutWeight(this.loadout); }
+
+  surface() {
+    const [x, , z] = this.pos, map = this.raid.map, r = map.river;
+    if (x > r.x0 && x < r.x1) {
+      for (const c of r.crossings) if (z > c.z0 && z < c.z1) return c.kind === 'ford' ? 'water' : c.kind === 'drain' ? 'concrete' : 'metal';
+    }
+    if (this.pos[1] > 0.3) return 'metal';
+    for (const b of map.buildings) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) return 'concrete';
+    return 'dirt';
+  }
+  indoors() {
+    const [x, , z] = this.pos;
+    return this.raid.map.buildings.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) || this.raid.inDark(x, z);
+  }
+
+  speedMul() {
+    let m = 1;
+    const w = this.weight(), W = P.weight;
+    if (w > W.heavy) m *= W.heavySpeedMul;
+    if (w > W.overloaded) m *= 0.6;
+    if (this.loadout.equip.suit) m *= ITEMS[this.loadout.equip.suit.id].speedMul || 1;
+    if (this.body.legFractured() && this.body.painkiller <= 0) m *= 0.7;
+    if (this.surface() === 'water') m *= 0.7;
+    const wh = this.raid.weapons;
+    if (wh?.loading) m *= BAL.magazines.loadMoveMul;
+    if (this.action?.moveMul) m *= this.action.moveMul;
+    return m;
+  }
+  canSprint() {
+    if (this.weight() > P.weight.noSprintAbove) return false;
+    if (this.body.legFractured() && this.body.painkiller <= 0) return false;
+    if (this.raid.weapons?.loading) return false;
+    return this.stamina > 2;
+  }
+  staminaMax() {
+    let m = P.stamina.max;
+    for (const t of BAL.radiation.thresholds) if (this.dose >= t.dose && t.staminaMul) m = P.stamina.max * t.staminaMul;
+    return m;
+  }
+
+  update(dt, input, uiOpen) {
+    const raid = this.raid;
+    const body = this.body;
+    // 시점
+    if (!uiOpen) {
+      const sens = 0.0022 * (raid.settings.sensitivity ?? 1) * (raid.weapons ? raid.weapons.sensitivityScale() : 1);
+      this.yaw -= input.mouseDX * sens;
+      this.pitch = clamp(this.pitch - input.mouseDY * sens, -1.55, 1.55);
+    }
+    // 앉기
+    if (!uiOpen && (input.wasPressed('KeyC') || input.wasPressed('ControlLeft'))) this.crouchTarget = this.crouchTarget ? 0 : 1;
+    this.crouch += (this.crouchTarget - this.crouch) * Math.min(1, dt * 8);
+
+    // 이동 입력
+    let mx = 0, mz = 0;
+    if (!uiOpen) {
+      if (input.isDown('KeyW')) mz -= 1; if (input.isDown('KeyS')) mz += 1;
+      if (input.isDown('KeyA')) mx -= 1; if (input.isDown('KeyD')) mx += 1;
+    }
+    const len = Math.hypot(mx, mz);
+    if (len > 0) { mx /= len; mz /= len; }
+    const wantSprint = !uiOpen && input.isDown('ShiftLeft') && mz < 0 && this.crouchTarget === 0 && !(raid.weapons?.ads);
+    this.sprinting = wantSprint && this.canSprint() && len > 0;
+    let speed = this.crouch > 0.5 ? P.crouchSpeed : this.sprinting ? P.sprintSpeed : P.walkSpeed;
+    if (raid.weapons?.ads) speed *= P.adsSpeedMul;
+    speed *= this.speedMul();
+    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+    const wx = (mx * cos + mz * sin) * speed, wz = (-mx * sin + mz * cos) * speed;
+    const accel = this.moveState.onGround ? 12 : 2;
+    this.vel[0] += (wx - this.vel[0]) * Math.min(1, dt * accel);
+    this.vel[2] += (wz - this.vel[2]) * Math.min(1, dt * accel);
+    if (!uiOpen && input.wasPressed('Space') && this.moveState.onGround && this.stamina > P.stamina.jumpCost && !raid.weapons?.loading) {
+      this.vel[1] = P.jumpSpeed * (this.body.legFractured() ? 0.6 : 1);
+      this.stamina -= P.stamina.jumpCost; this.staminaDelay = P.stamina.regenDelay;
+      this.crouchTarget = 0;
+    }
+    this.vel[1] -= P.gravity * dt;
+    const h = lerp(P.height, P.crouchHeight, this.crouch);
+    const res = raid.col.moveCharacter(this.pos, this.vel, dt, P.radius, h, P.stepHeight, this.moveState);
+    if (res.fell > 0.3) this.onLand(res.fell);
+
+    // 스태미나
+    if (this.sprinting) { this.stamina -= P.stamina.sprintDrain * dt * (this.weight() > P.weight.heavy ? 1.4 : 1); this.staminaDelay = P.stamina.regenDelay; }
+    else if (this.staminaDelay > 0) this.staminaDelay -= dt;
+    else this.stamina = Math.min(this.staminaMax(), this.stamina + P.stamina.regen * dt);
+    this.stamina = Math.max(0, Math.min(this.stamina, this.staminaMax()));
+
+    // 발소리 (AI도 듣는다)
+    this.speedNow = Math.hypot(this.vel[0], this.vel[2]);
+    if (this.moveState.onGround && this.speedNow > 0.5) {
+      this.stepDist += this.speedNow * dt;
+      const stride = this.sprinting ? 2.4 : this.crouch > 0.5 ? 1.1 : 1.7;
+      if (this.stepDist > stride) {
+        this.stepDist = 0;
+        const surf = this.surface();
+        const kind = this.sprinting ? 'run' : this.crouch > 0.5 ? 'crouch' : 'walk';
+        let radius = BAL.sounds[kind];
+        if (surf === 'metal' || surf === 'water') radius *= 1.4;
+        if (this.body.legFractured()) radius *= 1.5;
+        raid.emitSound(this.pos, radius, 'step', 'player');
+        playStep(surf, null, this.sprinting ? 1.2 : this.crouch > 0.5 ? 0.45 : 0.8, true);
+      }
+    }
+
+    // 몸 상태
+    body.update(dt);
+    this.updateRadiation(dt);
+    this.updateAction(dt, input);
+    if (input.wasPressed('KeyT') && !uiOpen) { this.flashlight = !this.flashlight; playUI('click'); }
+    if (body.dead) raid.onPlayerDeath(body.killedBy);
+  }
+
+  onLand(h) {
+    this.raid.emitSound(this.pos, BAL.sounds.jumpLand, 'land', 'player');
+    playStep(this.surface(), null, 1.3, true);
+    const safe = BAL.body.fallSafeHeight;
+    if (h > safe) {
+      const dmg = (h - safe) * BAL.body.fallDamagePerMeter;
+      for (const leg of ['legL', 'legR']) this.body.applyDamage(leg, dmg / 2, '추락');
+      if (Math.random() < 0.3 + (h - safe) * 0.2) this.body.addFracture(Math.random() < 0.5 ? 'legL' : 'legR');
+      this.raid.effects.shake(0.4);
+      playUI('hurt');
+      this.raid.hud.note('높은 곳에서 떨어졌다');
+    }
+  }
+
+  radProtection() {
+    let p = 1;
+    const m = this.loadout.equip.mask, s = this.loadout.equip.suit;
+    if (m && m.filter > 0) p *= 1 - ITEMS[m.id].radProtect;
+    if (s) p *= 1 - ITEMS[s.id].radProtect;
+    return p;
+  }
+  updateRadiation(dt) {
+    const rate = this.raid.radRateAt(this.pos[0], this.pos[2]);
+    this.radRate = rate;
+    const m = this.loadout.equip.mask;
+    if (rate > 0.05 && m) {
+      if (m.filter > 0) m.filter = Math.max(0, m.filter - dt);
+      if (m.filter <= 0 && !this.action) {
+        // 필터가 다 닳으면 가진 필터로 자동 교체(3초)
+        const grids = carryGrids(this.loadout);
+        if (findItems(grids, (o) => o.id === 'filter').length && !this._filterWarned) {
+          this.startAction({ name: '필터 교체', dur: 3, moveMul: 0.6, onDone: () => { consumeItem(grids, 'filter', 1); m.filter = ITEMS.filter.seconds; this.raid.hud.note('방독면 필터를 갈았다'); } });
+        } else if (!this._filterWarned) { this.raid.hud.note('방독면 필터가 다 닳았다'); this._filterWarned = true; }
+      }
+    }
+    let gain = rate * this.radProtection() * dt;
+    if (this.iodine > 0) { gain *= BAL.radiation.iodineMul; this.iodine -= dt; }
+    this.dose = Math.min(BAL.radiation.maxDose, this.dose + gain);
+    for (const t of BAL.radiation.thresholds) if (this.dose >= t.dose && t.damagePerSecond) this.body.applyDamage('thorax', t.damagePerSecond * dt * 0.5, '방사선 피폭');
+  }
+  radLevel() {
+    let cur = null;
+    for (const t of BAL.radiation.thresholds) if (this.dose >= t.dose) cur = t;
+    return cur;
+  }
+
+  // ---------- 시간 걸리는 행동(치료 등) ----------
+  startAction(a) {
+    if (this.action) return false;
+    this.action = { t: 0, ...a };
+    return true;
+  }
+  cancelAction(reason) {
+    if (!this.action) return;
+    if (reason) this.raid.hud.note(`${this.action.name} 취소`);
+    this.action = null;
+  }
+  updateAction(dt, input) {
+    const a = this.action;
+    if (!a) return;
+    if (input.wasPressed('Mouse0') && !this.raid.ui.inventoryOpen && a.cancelOnFire !== false) { this.cancelAction(true); return; }
+    a.t += dt;
+    if (a.t >= a.dur) { this.action = null; a.onDone?.(); }
+  }
+
+  /** 의약품·방사능 약 사용 */
+  useItem(inst, grid) {
+    const d = ITEMS[inst.id], b = this.body;
+    let ok = false, why = '';
+    if (d.stopsBleed && b.bleeding().length) ok = true;
+    if (d.fixesFracture) { ok = b.fractured().length > 0; why = '골절이 없다'; }
+    if (d.heal && b.total() < b.maxTotal()) ok = true;
+    if (d.restoresLimb) { ok = PART_DESTROYED(b); why = '파괴된 부위가 없다'; }
+    if (d.painkillerSeconds) ok = true;
+    if (d.iodineSeconds) ok = true;
+    if (d.doseReduce) { ok = this.dose > 1; why = '피폭되지 않았다'; }
+    if (!ok && d.stopsBleed && !d.heal) why = '출혈이 없다';
+    if (!ok && d.heal) why = '다친 곳이 없다';
+    if (!ok) { this.raid.hud.note(why || '쓸 필요가 없다'); return; }
+    this.startAction({
+      name: d.name, dur: d.useTime, moveMul: 0.55,
+      onDone: () => {
+        if (!grid.items.includes(inst)) return;
+        if (d.stopsBleed) while (b.stopBleed()) if (!d.heal) break;
+        if (d.fixesFracture) b.fixFracture();
+        if (d.heal) b.heal(d.heal);
+        if (d.restoresLimb) b.restoreLimb();
+        if (d.painkillerSeconds) b.painkiller = d.painkillerSeconds;
+        if (d.iodineSeconds) this.iodine = d.iodineSeconds;
+        if (d.doseReduce) this.dose = Math.max(0, this.dose - d.doseReduce);
+        removeFrom(grid, inst);
+        this.raid.hud.note(`${d.name} 사용`);
+        this.raid.ui.refresh();
+      },
+    });
+    playUI('zip');
+  }
+
+  /** H키: 지금 가장 필요한 치료를 알아서 한다 */
+  quickHeal() {
+    const grids = carryGrids(this.loadout);
+    const b = this.body;
+    const find = (pred) => findItems(grids, (o) => pred(ITEMS[o.id]))[0];
+    let pick = null;
+    if (b.bleeding().length) pick = find((d) => d.id === 'tourniquet') || find((d) => d.id === 'bandage') || find((d) => d.stopsBleed);
+    if (!pick && b.fractured().length) pick = find((d) => d.fixesFracture);
+    if (!pick && b.total() < b.maxTotal() - 5) pick = find((d) => d.heal);
+    if (!pick) { this.raid.hud.note(b.bleeding().length || b.fractured().length ? '맞는 의약품이 없다' : '치료할 곳이 없다'); return; }
+    this.useItem(pick.inst, pick.grid);
+  }
+}
+const PART_DESTROYED = (b) => Object.keys(b.hp).some((p) => b.hp[p] <= 0);

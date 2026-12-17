@@ -1,0 +1,29 @@
+{
+  "_doc": "퀘스트. objectives.type: extract(살아서 탈출 n회), handover(아이템 n개 넘기기), event(레이드 중 사건 발생: generator_on, bridge_down)",
+  "quests": [
+    {
+      "id": "q_first_raid", "trader": "neutral", "name": "첫 출격",
+      "text": "강변 발전소에 들어갔다가 살아서 나와 봐. 뭘 들고 오든 상관없어. 살아 돌아오는 게 이 일의 전부야.",
+      "requires": [],
+      "objectives": [ { "type": "extract", "count": 1, "text": "강변 화력발전소에서 탈출하기" } ],
+      "rewards": { "money": 20000, "rep": 0.15, "items": [["mag_pm9",1],["ammo_9_fmj",30],["bandage",2]] }
+    },
+    {
+      "id": "q_doctor_meds", "trader": "doctor", "name": "의무실 약품 회수",
+      "text": "발전소 본관 의무실에 약품이 남아 있을 거예요. 의약품 상자 두 개만 가져와 주세요. 여기 환자들한텐 그게 전부예요.",
+      "requires": [],
+      "objectives": [ { "type": "handover", "item": "med_supplies", "count": 2, "text": "의약품 상자 2개 넘기기" } ],
+      "rewards": { "money": 25000, "rep": 0.2, "items": [["medkit",2],["surgery_kit",1]] }
+    },
+    {
+      "id": "q_tech_power", "trader": "technician", "name": "발전기 다시 돌리기",
+      "text": "본관 발전기에 연료를 넣고 돌려. 그러면 다리 제어실에 불이 들어올 거다. 그 다음엔 아치교를 내려. 강 건너 놈들이 뭘 숨기고 있는지 보고 싶군.",
+      "requires": [],
+      "objectives": [
+        { "type": "event", "event": "generator_on", "count": 1, "text": "본관 발전기 가동하기" },
+        { "type": "event", "event": "bridge_down", "count": 1, "text": "아치교 내리기" }
+      ],
+      "rewards": { "money": 40000, "rep": 0.2, "items": [["fuel_can",1],["filter",2]], "secureTier": "beta" }
+    }
+  ]
+}

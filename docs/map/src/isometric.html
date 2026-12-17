@@ -1,0 +1,90 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:#f4f1e8;font-family:'WenQuanYi Zen Hei',sans-serif;overflow:hidden}
+#t{position:absolute;left:36px;top:22px;font-size:26px;font-weight:700;color:#1d1d1d}
+#s{position:absolute;left:36px;top:60px;font-size:15px;color:#555}
+.l{position:absolute;transform:translate(-50%,-100%);font-size:15px;font-weight:700;color:#1d1d1d;background:rgba(255,255,255,.85);padding:2px 7px;border-radius:4px;white-space:nowrap;border:1px solid rgba(0,0,0,.15)}
+.l.g{color:#155a24}.l.y{color:#7a5a00}.l.b{color:#1f3d66}.l.r{color:#6b1f1f}.l.p{color:#3a2350}
+.l small{font-weight:400;color:#555;font-size:12px}
+</style><script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js"}}</script></head><body>
+<div id="t">첫 맵 「강변 화력발전소」 입체 조감도 (블록아웃 초안)</div>
+<div id="s">남서쪽 하늘에서 내려다본 모습 · 회색 상자 단계의 크기와 높이 감각을 보여주는 용도</div>
+<script type="module">
+import * as THREE from 'three';
+const W=1600,H=1100;
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(W,H);r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;
+document.body.appendChild(r.domElement);
+const sc=new THREE.Scene();sc.background=new THREE.Color('#f4f1e8');
+const a=W/H,f=300;const cam=new THREE.OrthographicCamera(-f*a,f*a,f,-f,1,3000);
+cam.position.set(-420,420,520);cam.lookAt(20,0,30);cam.zoom=1.12;cam.updateProjectionMatrix();
+sc.add(new THREE.HemisphereLight('#fffaf0','#8a8270',1.6));
+const sun=new THREE.DirectionalLight('#ffffff',2.2);sun.position.set(-200,400,150);sun.castShadow=true;
+Object.assign(sun.shadow.camera,{left:-320,right:320,top:320,bottom:-320,near:10,far:1200});sun.shadow.mapSize.set(4096,4096);sc.add(sun);
+const M=c=>new THREE.MeshStandardMaterial({color:c,roughness:.9});
+function box(x0,z0,x1,z1,h,c,y=0){const m=new THREE.Mesh(new THREE.BoxGeometry(x1-x0,h,z1-z0),M(c));m.position.set((x0+x1)/2,y+h/2,(z0+z1)/2);m.castShadow=m.receiveShadow=true;sc.add(m);return m}
+function plane(x0,z0,x1,z1,c,y=0.05,op=1){const mat=M(c);if(op<1){mat.transparent=true;mat.opacity=op;mat.depthWrite=false}const m=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,z1-z0),mat);m.rotation.x=-Math.PI/2;m.position.set((x0+x1)/2,y,(z0+z1)/2);m.receiveShadow=true;sc.add(m);return m}
+// 바닥
+box(-250,-250,120,250,4,'#cfc8ae',-4);box(160,-250,250,250,4,'#cfc8ae',-4);
+plane(170,-250,250,250,'#b9a89a',0.04);
+// 도로
+const road=(x0,z0,x1,z1)=>plane(x0,z0,x1,z1,'#8f897a',0.08);
+road(-250,-5,120,5);road(160,-5,250,5);road(-40,-150,-30,30);road(-180,-120,-170,120);road(-40,105,60,115);
+// 강
+box(120,-250,160,250,2,'#6f9db0',-4);plane(120,-250,160,250,'#7fb0c4',-1.2);
+plane(120,-170,160,-140,'#a6bd8e',-0.6);
+// 오염 구역
+{const d=new THREE.Mesh(new THREE.CircleGeometry(70,48),new THREE.MeshBasicMaterial({color:'#e0b020',transparent:true,opacity:.3,depthWrite:false}));d.rotation.x=-Math.PI/2;d.position.set(60,0.3,-160);sc.add(d);
+const dome=new THREE.Mesh(new THREE.SphereGeometry(70,40,16,0,Math.PI*2,0,Math.PI/2),new THREE.MeshBasicMaterial({color:'#e0b020',transparent:true,opacity:.08,depthWrite:false}));dome.scale.y=.35;dome.position.set(60,0,-160);sc.add(dome);}
+// 마을
+const houses=[[-225,-225],[-200,-228],[-170,-222],[-140,-226],[-228,-195],[-200,-190],[-150,-195],[-225,-160],[-195,-158],[-160,-160],[-135,-150]];
+for(const [x,z] of houses){box(x,z,x+16,z+12,6,'#b49a7a');box(x-1,z-1,x+17,z+13,0.8,'#6b4a3a',6)}
+box(-180,-140,-152,-122,7,'#d38c8c');
+// 냉각탑
+function tower(x,z,R){const pts=[];for(let i=0;i<=20;i++){const t=i/20;const y=t*55;const rr=R*(0.62+0.38*Math.pow((t-0.68)/0.68,2)*1.0);pts.push(new THREE.Vector2(Math.max(rr,R*0.6),y))}
+const m=new THREE.Mesh(new THREE.LatheGeometry(pts,40),new THREE.MeshStandardMaterial({color:'#d8d3c6',roughness:.95,side:THREE.DoubleSide}));m.position.set(x,0,z);m.castShadow=m.receiveShadow=true;sc.add(m)}
+tower(40,-170,22);tower(88,-135,20);
+// 발전소
+box(-80,-40,10,30,22,'#8fa3c2');box(-75,-35,-45,-5,30,'#7d93b5');
+{const c=new THREE.Mesh(new THREE.CylinderGeometry(4,5,70,20),M('#7a7a7a'));c.position.set(0,35,-30);c.castShadow=true;sc.add(c)}
+box(-60,-20,-40,0,2,'#f0c040',22);
+// 제어실
+box(92,-16,112,4,10,'#8fa3c2');box(98,-10,106,-2,4,'#5f7aa0',10);
+// 아치교 (올라간 상태)
+for(const s of [-1,1]){const g=new THREE.Group();const d=new THREE.Mesh(new THREE.BoxGeometry(20,1.5,14),M('#6d6d6d'));d.position.x=10*s*-1;d.castShadow=true;g.add(d);g.position.set(s<0?120:160,1,0);g.rotation.z=s<0?1.0:-1.0;sc.add(g);}
+box(114,-9,120,9,16,'#555');box(160,-9,166,9,16,'#555');
+// 배수로
+box(100,154,180,166,3.5,'#3a3a3a',-0.5);
+// 창고
+box(20,125,60,150,12,'#a08f70');box(68,120,100,150,14,'#a08f70');
+// 철도 + 컨테이너
+for(const z of [140,158,176])box(-250,z-1,-40,z+1,0.4,'#5a4a3a');
+const cols=['#8a4a3a','#2f5a6e','#5e6b2f','#8a6a2a'];let ci=0;
+for(const [x,z] of [[-220,128],[-190,147],[-160,128],[-130,165],[-100,147],[-80,183],[-200,183],[-140,190],[-206,128],[-116,165]]){box(x,z,x+14,z+5,5,cols[ci++%4])}
+box(-190,147,-176,152,5,'#2f5a6e',5);
+// 청소부 연구 시설
+box(180,-70,238,40,18,'#7d6a8f');box(195,-50,222,-25,34,'#5b4a6b');box(170,-75,176,45,3,'#4a4a4a');
+// 변전소
+box(185,85,238,140,1,'#9a9a9a');for(let i=0;i<4;i++)box(192+i*11,95,199+i*11,130,7,'#6f6f6f',1);
+for(const [x,z] of [[180,80],[242,80],[180,145],[242,145]]){const p=new THREE.Mesh(new THREE.CylinderGeometry(.6,.8,24,6),M('#555'));p.position.set(x,12,z);sc.add(p)}
+// 엘리베이터
+box(218,-150,238,-130,9,'#3e8f4f');
+// 탈출구 빔
+for(const [x,z] of [[-110,-243],[-243,240],[228,-140]]){const b=new THREE.Mesh(new THREE.CylinderGeometry(4,4,80,20,1,true),new THREE.MeshBasicMaterial({color:'#3cff7a',transparent:true,opacity:.35,depthWrite:false}));b.position.set(x,40,z);sc.add(b);
+const ring=new THREE.Mesh(new THREE.CylinderGeometry(9,9,.6,32),new THREE.MeshBasicMaterial({color:'#2e9e47'}));ring.position.set(x,.3,z);sc.add(ring)}
+// 나무
+let s=7;const rnd=()=>{s=(s*16807)%2147483647;return s/2147483647};
+for(let i=0;i<120;i++){const x=-245+rnd()*360,z=-245+rnd()*490;
+ const bad=[[-232,-232,-128,-115],[-85,-45,15,35],[15,115,105,155],[-235,120,-35,200],[85,-20,118,10],[-20,-240,140,-90]].some(([a,b,c,d])=>x>a&&x<c&&z>b&&z<d);if(bad||Math.abs(z)<8)continue;
+ const t=new THREE.Mesh(new THREE.ConeGeometry(3+rnd()*2,9+rnd()*5,7),M('#4d5e38'));t.position.set(x,6,z);t.castShadow=true;sc.add(t)}
+r.render(sc,cam);
+// 라벨
+const lab=(x,y,z,html,cls='')=>{const v=new THREE.Vector3(x,y,z).project(cam);const d=document.createElement('div');d.className='l '+cls;d.innerHTML=html;d.style.left=((v.x+1)/2*W)+'px';d.style.top=((1-v.y)/2*H)+'px';document.body.appendChild(d)};
+lab(-185,14,-190,'노동자 마을<br><small>밴딧</small>');lab(-166,10,-131,'의무실','r');
+lab(30,62,-185,'냉각탑 · 오염 구역<br><small>광신도, 고급 루트</small>','y');
+lab(-35,72,-5,'발전소 본관<br><small>발전기 · PMC</small>','b');lab(102,16,-6,'다리 제어실','b');
+lab(140,30,0,'아치교 (올라간 상태)');lab(140,4,-155,'오염된 여울','y');lab(140,6,160,'지하 배수로<br><small>어둠 · 변이체</small>');
+lab(60,18,135,'창고<br><small>밴딧</small>');lab(-110,8,195,'철도 야적장<br><small>밴딧</small>');
+lab(209,38,-20,'연구 시설 · 하이룻<br><small>청소부</small>','p');lab(211,26,112,'변전소','p');
+lab(228,84,-140,'화물 엘리베이터 탈출<br><small>전력 필요</small>','g');lab(-110,84,-243,'북쪽 검문소 탈출','g');lab(-243,84,240,'남서 도로 탈출','g');
+lab(140,2,60,'강','b');
+window.done=true;
+</script></body></html>

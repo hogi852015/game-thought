@@ -210,16 +210,16 @@ import { notifyQuests, acceptQuest, questState, activeVisitSpots } from '../src/
 import { traderLevel } from '../src/core/profile.js';
 import { rollScavKit, healthAfterDeath, moveLoadoutToStash, scavCooldownLeft, startScavCooldown } from '../src/sim/scav.js';
 
-test('상인마다 퀘스트 5개가 한 줄로 이어지고, 다 끝내야 신뢰 레벨 3', () => {
+test('상인마다 퀘스트 5~6개가 한 줄로 이어지고, 다 끝내야 신뢰 레벨 3', () => {
   for (const tid of Object.keys(TRADERS.traders)) {
     const chain = QUESTS.filter((q) => q.trader === tid);
-    assert.equal(chain.length, 5, tid);
+    assert.ok(chain.length >= 5 && chain.length <= 6, tid);
     chain.forEach((q, i) => assert.deepEqual(q.requires, i ? [chain[i - 1].id] : [], q.id));
     const profile = { rep: {}, quests: {} };
     chain.forEach((q, i) => {
       profile.rep[tid] = (profile.rep[tid] || 0) + q.rewards.rep;
       const lv = traderLevel(profile, tid, TRADERS.levels);
-      assert.equal(lv, i === 4 ? 3 : 2, `${q.id} 뒤 레벨 ${lv}`);
+      assert.equal(lv, i === chain.length - 1 ? 3 : 2, `${q.id} 뒤 레벨 ${lv}`);
     });
   }
 });
@@ -242,6 +242,7 @@ test('처치·장소 목표는 맞는 팩션·장소에서만 오른다', () => 
   notifyQuests(p, 'kill', 'bandit');
   assert.equal(p.quests.q_n_bandits.progress[0], 1);
   p.quests.q_doctor_meds = { status: 'done' };
+  p.quests.q_d_records = { status: 'done' };
   assert.equal(questState(p, QUESTS.find((q) => q.id === 'q_d_ford')), 'available');
   acceptQuest(p, 'q_d_ford');
   assert.ok(activeVisitSpots(p).has('ford_geiger'));
@@ -475,4 +476,76 @@ test('총포공: 퀘스트 5개, 다 끝내면 신뢰 레벨 3, 파는 물건이
 
 test('낙차 표는 한 번만 만든다(같은 탄·총열이면 캐시)', () => {
   assert.equal(flatTable('ammo_9_fmj', 1), flatTable('ammo_9_fmj', 1));
+});
+
+// ---------- D 묶음: 열쇠·잠긴 문 ----------
+import { lockInfo, lockIds, findKey, useKey, kickDoor, usesLeft, lockedRoomAt } from '../src/sim/locks.js';
+import { itemValue } from '../src/sim/inventory.js';
+
+test('열쇠: 1×1, 사용 횟수가 있고(좋은 방일수록 적음), 쓸 때마다 1씩 줄고 0이면 부러진다', () => {
+  const map = MAPS.riverside;
+  for (const id of lockIds(map)) {
+    const k = ITEMS[map.locks[id].key];
+    assert.ok(k.type === 'key' && k.w === 1 && k.h === 1, id);
+    assert.ok(k.uses >= 5 && k.uses <= 40, `${id} ${k.uses}회`);
+  }
+  assert.ok(ITEMS.key_lab_safe.uses < ITEMS.key_plant_office.uses && ITEMS.key_plant_office.uses < ITEMS.key_house3.uses);
+  const g = makeGrid(4, 4);
+  const worn = newItem('key_armory', { uses: 2 }), fresh = newItem('key_armory');
+  assert.equal(fresh.uses, 5);
+  autoInsert([g], fresh); autoInsert([g], worn);
+  assert.equal(findKey([g], 'key_armory').inst, worn, '닳은 것부터 쓴다');
+  assert.deepEqual(useKey([g], 'key_armory'), { left: 1, broke: false, name: ITEMS.key_armory.name });
+  assert.equal(useKey([g], 'key_armory').broke, true);
+  assert.ok(!g.items.includes(worn), '부러진 열쇠는 사라진다');
+  assert.equal(usesLeft(fresh), 5);
+  assert.equal(useKey([g], 'key_house3'), null, '없는 열쇠');
+  assert.ok(itemValue(newItem('key_armory', { uses: 1 })) < itemValue(fresh), '닳은 열쇠는 싸다');
+});
+
+test('발로 차기: 나무 2번·녹슨 철판 3번이면 반드시 열리고(확률 아님), 철문·금고는 안 열린다', () => {
+  const map = MAPS.riverside;
+  for (const id of lockIds(map)) {
+    const L = lockInfo(map, id), st = { kicks: 0 };
+    const need = { wood: 2, rusty: 3, steel: 0, safe: 0 }[L.kind];
+    assert.equal(L.kicks, need, id);
+    for (let i = 1; i <= 5; i++) {
+      const r = kickDoor(st, L);
+      assert.equal(r.kickable, need > 0);
+      assert.equal(r.opened, need > 0 && i >= need, `${id} ${i}번째`);
+    }
+  }
+  assert.ok(lockIds(map).filter((id) => lockInfo(map, id).kicks > 0).length >= 2, '차서 열리는 문이 몇 개 있다');
+  assert.ok(BAL.sounds.doorKick >= 100, '차는 소리는 멀리 들린다');
+});
+
+test('잠긴 문은 닫혀 있으면 이동·총알·길찾기를 막고, 열면(disabled) 지나간다', async () => {
+  const { Terrain } = await import('../src/raid/terrain.js');
+  const { NavGrid } = await import('../src/raid/navgrid.js');
+  const map = MAPS.riverside, t = new Terrain(map);
+  const boxes = allBoxes(map, t);
+  const nav = new NavGrid(map.bounds, 1, t); nav.build(boxes);
+  const col = new CollisionWorld(boxes, map.bounds, t);
+  const inRoom = [-100, 32], out = [-104, 20]; // 본관 사무실 안·밖 (문은 x=-104, z=25)
+  assert.equal(lockedRoomAt(map, ...inRoom), 'plant_office');
+  assert.equal(nav.sameRegion(...inRoom, ...out), false, '닫힌 문');
+  assert.equal(col.lineClear([-104, 1.2, 23], [-104, 1.2, 27]), false, '닫힌 문은 총알·시야를 막는다');
+  for (const b of boxes) if (b.tag === 'door' && b.lock === 'plant_office') b.disabled = true;
+  nav.build(boxes);
+  assert.equal(nav.sameRegion(...inRoom, ...out), true, '연 문');
+  assert.equal(col.lineClear([-104, 1.2, 23], [-104, 1.2, 27]), true);
+  // 정수 좌표 벽도 길찾기에서 막힌다(예전엔 칸 경계에 걸쳐 새어 나갔다)
+  const [cx, cz] = nav.toCell(-98, 25.5);
+  assert.equal(nav.walkable(cx, cz), false);
+});
+
+test('방 Y에서 X 가져오기: 퀘스트 물건은 잠긴 방 안에 있고, 그 퀘스트가 넘기라고 한다', () => {
+  const map = MAPS.riverside;
+  assert.ok(map.questItems.length >= 3);
+  for (const qi of map.questItems) {
+    const q = QUESTS.find((x) => x.id === qi.quest);
+    assert.ok(q.objectives.some((o) => o.type === 'handover' && o.item === qi.item), qi.quest);
+    assert.ok(lockedRoomAt(map, qi.pos[0], qi.pos[2]), `${qi.name} 은 잠긴 방 안`);
+    assert.equal(ITEMS[qi.item].w * ITEMS[qi.item].h, 1);
+  }
 });

@@ -1,5 +1,5 @@
 {
-  "_doc": "퀘스트. 상인마다 5개씩 이어지는 줄기(requires = 먼저 끝내야 하는 퀘스트). 신뢰도는 퀘스트로만 오른다: 한 상인의 5개를 다 끝내면 0.35를 넘어 신뢰 레벨 3이 열린다. objectives.type: extract(살아서 탈출 n회), handover(아이템 n개 넘기기), event(레이드 중 사건: generator_on, bridge_down), kill(faction 팩션 n명 처치: bandit, cleaner, monster, any. 조건 추가 가능: minDist = m 넘는 거리, weapon = 그 총으로, suppressed = 소음기 단 총으로), visit(map.questSpots 의 spot 에 들어가 정해진 시간 머무르기). 두 번째 캐릭터로 한 일은 목표에 들어가지 않는다(가져온 아이템은 넘길 수 있다)",
+  "_doc": "퀘스트. 상인마다 이어지는 줄기(중립·의사·기술자 6개, 총포공 5개)(requires = 먼저 끝내야 하는 퀘스트). 신뢰도는 퀘스트로만 오른다: 한 상인의 줄기를 다 끝내면 0.35를 넘어 신뢰 레벨 3이 열린다. objectives.type: extract(살아서 탈출 n회), handover(아이템 n개 넘기기), event(레이드 중 사건: generator_on, bridge_down), kill(faction 팩션 n명 처치: bandit, cleaner, monster, any. 조건 추가 가능: minDist = m 넘는 거리, weapon = 그 총으로, suppressed = 소음기 단 총으로), visit(map.questSpots 의 spot 에 들어가 정해진 시간 머무르기). 방 Y에서 X 가져오기는 handover 로 하고, 그 물건은 퀘스트를 하는 동안만 map.questItems 자리에 놓인다. 두 번째 캐릭터로 한 일은 목표에 들어가지 않는다(가져온 아이템은 넘길 수 있다)",
   "quests": [
     {
       "id": "q_first_raid", "trader": "neutral", "name": "첫 출격",
@@ -20,12 +20,19 @@
       "text": "피난 간 사람들이 두고 간 금붙이가 아직 집집마다 있을 거야. 두 개만 가져와. 값은 섭섭지 않게 쳐 주지.",
       "requires": ["q_n_bandits"],
       "objectives": [ { "type": "handover", "item": "gold_chain", "count": 2, "text": "금목걸이 2개 넘기기" } ],
-      "rewards": { "money": 45000, "rep": 0.06, "items": [["mag_ak30",1]] }
+      "rewards": { "money": 45000, "rep": 0.06, "items": [["mag_ak30",1],["key_wh_office",1]] }
+    },
+    {
+      "id": "q_n_ledger", "trader": "neutral", "name": "잃어버린 장부",
+      "text": "창고 안쪽 사무실 책상에 내 옛날 거래 장부가 있어. 누구한테 뭘 넘겼는지 다 적혀 있지. 남 손에 들어가면 곤란해. 지난번에 준 열쇠로 열어. 오래된 거라 몇 번 못 쓸 수도 있어.",
+      "requires": ["q_n_gold"],
+      "objectives": [ { "type": "handover", "item": "ledger", "count": 1, "text": "창고 사무실 책상에서 거래 장부 가져오기" } ],
+      "rewards": { "money": 40000, "rep": 0.01, "items": [["key_house7",1],["ammo_9_ap",30]] }
     },
     {
       "id": "q_n_yard", "trader": "neutral", "name": "야적장 창고",
       "text": "북쪽 야적장 창고에 예전 거래처 물건이 남았는지 보고 와. 직접 들어가 보고, 살아서 나와야 얘기가 되지.",
-      "requires": ["q_n_gold"],
+      "requires": ["q_n_ledger"],
       "objectives": [
         { "type": "visit", "spot": "yard_warehouse", "count": 1, "text": "야적장 창고 안 살펴보기" },
         { "type": "extract", "count": 1, "text": "살아서 탈출하기" }
@@ -45,12 +52,19 @@
       "text": "발전소 본관 의무실에 약품이 남아 있을 거예요. 의약품 상자 두 개만 가져와 주세요. 여기 환자들한텐 그게 전부예요.",
       "requires": [],
       "objectives": [ { "type": "handover", "item": "med_supplies", "count": 2, "text": "의약품 상자 2개 넘기기" } ],
-      "rewards": { "money": 25000, "rep": 0.2, "items": [["medkit",2],["surgery_kit",1]] }
+      "rewards": { "money": 25000, "rep": 0.2, "items": [["medkit",2],["surgery_kit",1],["key_plant_office",1]] }
+    },
+    {
+      "id": "q_d_records", "trader": "doctor", "name": "피폭 기록부",
+      "text": "지난번에 드린 열쇠, 의무실 서랍에서 찾은 본관 사무실 열쇠예요. 그 방 책상에 발전소 직원들 피폭 기록부가 있을 거예요. 사고 날 누가 얼마나 맞았는지 알면 지금 환자들 치료에 도움이 돼요.",
+      "requires": ["q_doctor_meds"],
+      "objectives": [ { "type": "handover", "item": "rad_records", "count": 1, "text": "본관 사무실 책상에서 피폭 기록부 가져오기" } ],
+      "rewards": { "money": 30000, "rep": 0.01, "items": [["iodine",3],["painkiller",2]] }
     },
     {
       "id": "q_d_ford", "trader": "doctor", "name": "여울의 수치",
       "text": "강가 오염된 여울에서 환자들이 계속 들어와요. 거기 선량이 얼마나 되는지 알아야 해요. 여울 한가운데 근처에서 가이거 계수기로 재 주세요. 오래 있지는 말고요.",
-      "requires": ["q_doctor_meds"],
+      "requires": ["q_d_records"],
       "objectives": [ { "type": "visit", "spot": "ford_geiger", "count": 1, "text": "오염된 여울에서 가이거 측정하기 (6초)" } ],
       "rewards": { "money": 30000, "rep": 0.04, "items": [["antirad",2],["iodine",2]] }
     },
@@ -97,12 +111,19 @@
         { "type": "handover", "item": "fuse", "count": 3, "text": "퓨즈 3개 넘기기" },
         { "type": "handover", "item": "wires", "count": 2, "text": "구리 전선 2개 넘기기" }
       ],
-      "rewards": { "money": 30000, "rep": 0.04, "items": [["fuel_can",1],["battery",1]] }
+      "rewards": { "money": 30000, "rep": 0.04, "items": [["fuel_can",1],["battery",1],["key_control_back",1]] }
+    },
+    {
+      "id": "q_t_schematic", "trader": "technician", "name": "배전 도면",
+      "text": "지난번에 준 열쇠, 내가 쓰던 제어실 창고 열쇠다. 아직 맞을 거야. 창고 책상에 아치교 배전 도면을 두고 나왔어. 그게 있어야 변전소 쪽 선이 어떻게 이어지는지 안다.",
+      "requires": ["q_t_parts"],
+      "objectives": [ { "type": "handover", "item": "schematic", "count": 1, "text": "제어실 창고 책상에서 배전 도면 가져오기" } ],
+      "rewards": { "money": 35000, "rep": 0.01, "items": [["filter",2],["fuse",2]] }
     },
     {
       "id": "q_t_substation", "trader": "technician", "name": "변전소 점검",
       "text": "강 건너 북쪽 변전소가 아직 살아 있는지 알고 싶다. 관리실 배전반을 확인하고 와. 청소부들이 지키고 있을 거야.",
-      "requires": ["q_t_parts"],
+      "requires": ["q_t_schematic"],
       "objectives": [ { "type": "visit", "spot": "substation", "count": 1, "text": "변전소 관리실 배전반 확인하기" } ],
       "rewards": { "money": 55000, "rep": 0.04, "items": [["gasmask",1],["filter",3]] }
     },

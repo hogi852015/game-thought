@@ -6,6 +6,12 @@ import { NavGrid } from '../src/raid/navgrid.js';
 import { Terrain } from '../src/raid/terrain.js';
 import { CollisionWorld } from '../src/raid/collision.js';
 import { allEnemySpots } from '../src/sim/layout.js';
+import { lockIds, lockedRoomAt } from '../src/sim/locks.js';
+import items from '../src/data/items.json' with { type: 'json' };
+import loot from '../src/data/loot_tables.json' with { type: 'json' };
+import traders from '../src/data/traders.json' with { type: 'json' };
+import quests from '../src/data/quests.json' with { type: 'json' };
+import balance from '../src/data/balance.json' with { type: 'json' };
 
 const enemySpots = allEnemySpots(map);
 
@@ -89,8 +95,79 @@ for (const e of map.extracts) {
   ok(reach || e.id === 'boat', `탈출구 ${e.name}: 스폰에서 닿음=${reach} (다리 올라간 상태)`);
 }
 for (const c of map.containers) {
+  if (lockedRoomAt(map, c.pos[0], c.pos[2])) continue; // 잠긴 방 안 상자는 아래에서 문을 열고 본다
   const r = map.playerSpawns.some((s) => nav.sameRegion(s.pos[0], s.pos[1], c.pos[0], c.pos[2]));
   if (!r) ok(false, `상자 ${c.type} (${c.pos}) 에 갈 수 없음`);
+}
+
+// ---- 잠긴 문·금고 ----
+{
+  const ITEM = Object.fromEntries(items.items.map((i) => [i.id, i]));
+  const ids = lockIds(map);
+  const used = new Set([...boxes.filter((b) => b.tag === 'door').map((b) => b.lock), ...map.containers.filter((c) => c.lock).map((c) => c.lock)]);
+  const err = [];
+  for (const id of used) if (!map.locks?.[id]) err.push(`없는 잠금 ${id}`);
+  for (const id of ids) {
+    const L = map.locks[id];
+    if (!used.has(id)) err.push(`${id}: 거는 문·금고가 없음`);
+    if (!balance.doors.kinds[L.kind]) err.push(`${id}: 문 종류 ${L.kind} 없음`);
+    if (ITEM[L.key]?.type !== 'key' || !(ITEM[L.key].uses > 0)) err.push(`${id}: 열쇠 ${L.key} 가 없거나 사용 횟수가 없음`);
+    if (L.kind !== 'safe' && !L.room) err.push(`${id}: 문인데 room 이 없음`);
+  }
+  ok(err.length === 0, `잠금 데이터 ${ids.length}곳 (문 ${boxes.filter((b) => b.tag === 'door').length}짝)${err.length ? '\n      ' + err.join('\n      ') : ''}`);
+  ok(ids.length >= 6 && ids.length <= 8, `잠긴 곳 ${ids.length}곳 (6~8곳)`);
+  // 잠긴 방 안에 적·스폰·변이체·퀘스트 장소가 있으면 안 된다
+  const inside = [];
+  const chk = (what, x, z) => { const id = lockedRoomAt(map, x, z); if (id) inside.push(`${what} (${x},${z}) 이(가) ${map.locks[id].name} 안`); };
+  for (const e of enemySpots) chk(`적 ${e.faction}`, e.pos[0], e.pos[1]);
+  for (const sp of map.playerSpawns) chk('스폰', sp.pos[0], sp.pos[1]);
+  for (const p of [map.monster.home, ...map.monster.roamingSpawns]) chk('변이체', p[0], p[1]);
+  for (const q of map.questSpots) chk(`퀘스트 장소 ${q.name}`, q.pos[0], q.pos[1]);
+  for (const e of map.extracts) chk(`탈출구 ${e.name}`, e.pos[0], e.pos[1]);
+  for (const it of map.interactables) chk(it.name, it.pos[0], it.pos[2]);
+  ok(inside.length === 0, `잠긴 방 안에 적·스폰·탈출구·퀘스트 장소 없음${inside.length ? '\n      ' + inside.join('\n      ') : ''}`);
+  // 문을 닫아 두면 방 안에 못 들어간다(문이 정말 막는다)
+  const sealErr = [];
+  for (const id of ids) {
+    const r = map.locks[id].room; if (!r) continue;
+    const cx = (r[0] + r[2]) / 2, cz = (r[1] + r[3]) / 2;
+    if (map.playerSpawns.some((sp) => nav.sameRegion(sp.pos[0], sp.pos[1], cx, cz))) sealErr.push(`${map.locks[id].name}: 닫혀 있는데 방 가운데에 갈 수 있음`);
+  }
+  ok(sealErr.length === 0, `닫힌 문은 방을 막는다${sealErr.length ? '\n      ' + sealErr.join('\n      ') : ''}`);
+  // 열쇠를 구할 길: 그 방 밖의 상자·적 시체·상인·퀘스트 보상 중 하나 (자기 방 안에만 있으면 영영 못 연다)
+  const keySrc = [];
+  for (const id of ids) {
+    const key = map.locks[id].key, src = [];
+    for (const [t, tb] of Object.entries(loot.containers)) {
+      if (!tb.entries.some((e) => e[0] === key)) continue;
+      if (t.startsWith('body_')) src.push(tb.name);
+      else if (map.containers.some((c) => c.type === t && lockedRoomAt(map, c.pos[0], c.pos[2]) !== id && c.lock !== id)) src.push(tb.name);
+    }
+    for (const [tid, T] of Object.entries(traders.traders)) if (T.sells.some((x) => x[0] === key)) src.push(T.name);
+    for (const q of quests.quests) if (q.rewards.items?.some((x) => x[0] === key)) src.push(`퀘스트 ${q.name}`);
+    if (!src.length) keySrc.push(`${map.locks[id].name}: ${key} 를 구할 곳이 없음`);
+    else console.log(`정보  ${map.locks[id].name} (${balance.doors.kinds[map.locks[id].kind].name}, ${ITEM[key].uses}회): ${src.join(', ')}`);
+  }
+  ok(keySrc.length === 0, `모든 열쇠를 방 밖에서 구할 수 있음${keySrc.length ? '\n      ' + keySrc.join('\n      ') : ''}`);
+  // 퀘스트 물건: 퀘스트가 그 물건을 넘기라고 하고, 잠긴 방 안에 있다
+  const qErr = [];
+  for (const qi of map.questItems || []) {
+    const q = quests.quests.find((x) => x.id === qi.quest);
+    if (!q) { qErr.push(`없는 퀘스트 ${qi.quest}`); continue; }
+    if (!ITEM[qi.item]) qErr.push(`없는 아이템 ${qi.item}`);
+    if (!q.objectives.some((o) => o.type === 'handover' && o.item === qi.item)) qErr.push(`${q.name}: ${qi.item} 넘기기 목표가 없음`);
+    if (!lockedRoomAt(map, qi.pos[0], qi.pos[2])) qErr.push(`${qi.name}: 잠긴 방 밖에 있음`);
+  }
+  ok(qErr.length === 0, `퀘스트 물건 ${(map.questItems || []).length}개${qErr.length ? '\n      ' + qErr.join('\n      ') : ''}`);
+  // 문을 다 열면 방 안 상자·퀘스트 물건에 갈 수 있다
+  for (const b of boxes) if (b.tag === 'door') b.disabled = true;
+  nav.build(boxes);
+  const openErr = [];
+  for (const c of map.containers) if (!map.playerSpawns.some((sp) => nav.sameRegion(sp.pos[0], sp.pos[1], c.pos[0], c.pos[2]))) openErr.push(`${c.type} (${c.pos})`);
+  for (const qi of map.questItems || []) if (!map.playerSpawns.some((sp) => nav.sameRegion(sp.pos[0], sp.pos[1], qi.pos[0], qi.pos[2]))) openErr.push(qi.name);
+  ok(openErr.length === 0, `문을 열면 방 안 상자·퀘스트 물건에 갈 수 있음${openErr.length ? '\n      ' + openErr.join('\n      ') : ''}`);
+  for (const b of boxes) if (b.tag === 'door') b.disabled = false;
+  nav.build(boxes);
 }
 for (const e of enemySpots) {
   const [cx, cz] = nav.toCell(e.pos[0], e.pos[1]);

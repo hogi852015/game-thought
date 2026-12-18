@@ -158,3 +158,48 @@ function dijkstra(nav) {
   }
   return dist[n * n - 1];
 }
+
+test('지형: 능선 너머는 안 보이고, 능선 위에 올라서면 보인다', async () => {
+  const { Terrain } = await import('../src/raid/terrain.js');
+  const map = { bounds: [-50, 50], terrain: { hills: [{ a: [0, -40], b: [0, 40], h: 5, r: 15, top: 2 }] } };
+  const t = new Terrain(map);
+  const col = new CollisionWorld([], map.bounds, t);
+  assert.equal(t.height(30, 0), 0);
+  assert.ok(Math.abs(t.height(0, 0) - 5) < 0.7);
+  // 양쪽 평지에 선 두 사람(눈높이 1.6)은 서로 못 본다
+  assert.equal(col.lineClear([-25, 1.6, 0], [25, 1.6, 0]), false);
+  // 능선 꼭대기에서는 내려다보인다
+  assert.equal(col.lineClear([0, t.height(0, 0) + 1.6, 0], [25, 1.6, 0]), true);
+  // 총알도 언덕에 맞는다
+  const hit = col.raycast([-25, 1.6, 0], [1, 0, 0], 60);
+  assert.ok(hit && hit.box.terrain && hit.t < 25);
+});
+
+test('지형: 걸어서 언덕을 오르내린다', async () => {
+  const { Terrain } = await import('../src/raid/terrain.js');
+  const map = { bounds: [-50, 50], terrain: { hills: [{ a: [0, -40], b: [0, 40], h: 5, r: 15, top: 2 }] } };
+  const t = new Terrain(map);
+  const col = new CollisionWorld([], map.bounds, t);
+  const pos = [-25, 0, 0], vel = [0, 0, 0], st = { onGround: true };
+  let maxY = 0;
+  for (let i = 0; i < 60 * 12; i++) {
+    vel[0] = 4; vel[1] -= 9.8 / 60;
+    col.moveCharacter(pos, vel, 1 / 60, 0.35, 1.75, 0.45, st);
+    maxY = Math.max(maxY, pos[1]);
+    assert.ok(pos[1] >= t.height(pos[0], pos[2]) - 0.01, '땅속으로 빠지지 않음');
+  }
+  assert.ok(pos[0] > 20, `반대편까지 감 (x=${pos[0].toFixed(1)})`);
+  assert.ok(maxY > 4.3, `꼭대기를 넘음 (최고 ${maxY.toFixed(2)})`);
+  assert.ok(Math.abs(pos[1]) < 0.05, '내려온 뒤 평지');
+});
+
+test('맵: 언덕·엄폐물이 길을 막지 않고 시야를 줄인다', async () => {
+  const { Terrain } = await import('../src/raid/terrain.js');
+  const map = MAPS.riverside;
+  const t = new Terrain(map);
+  assert.ok(t.maxH > 4 && t.maxH < 10);
+  for (const b of map.buildings) assert.ok(t.rangeIn(b.x0, b.z0, b.x1, b.z1)[1] < 0.05, `${b.name} 위에 언덕`);
+  // 마을에서 냉각탑 입구 쪽은 능선에 가린다
+  const col = new CollisionWorld(allBoxes(map, t), map.bounds, t);
+  assert.equal(col.lineClear([-110, 1.6, -150], [0, 1.6, -100]), false);
+});

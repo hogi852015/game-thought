@@ -5,8 +5,9 @@ import { CONTAINER_SIZES } from './mapgeom.js';
 
 const MAT_COLORS = {
   concrete: '#85847c', brick: '#7b4c3c', metal: '#5c6266', plaster: '#a39e90', wood: '#6b5236', rust: '#6b4530',
-  sandbag: '#867657', fence: '#4d5254', container: '#7a3b2e', tree: '#3b2f24',
+  sandbag: '#867657', fence: '#4d5254', container: '#7a3b2e', tree: '#3b2f24', hesco: '#8b8466', barrier: '#a19e94',
 };
+const HEAP_COLORS = { coal: '#1c1b1a', gravel: '#b4bcc4', slag: '#b07050', rubble: '#c4bcb0' }; // 땅 텍스처(누런색)와 곱해지므로 밝고 차갑게
 const CONTAINER_COLORS = {
   jacket: '#3d4a33', drawer: '#6a5a44', toolbox: '#a3341f', crate: '#5d6b3a', weapon_box: '#3f4a2c', med_bag: '#b9b2a6',
   infirmary: '#d0ccc2', fuel_spot: '#8a2a20', electronics: '#2e3438', rad_cache: '#c4a018', lab_crate: '#d4d6d0', cleaner_cache: '#1e2124',
@@ -66,7 +67,42 @@ export function textSprite(text, { color = '#e8e2d0', bg = 'rgba(20,20,18,0.85)'
   return t;
 }
 
-export function buildWorld(scene, map, boxes) {
+/** 높이 격자 → 땅 메시. 언덕은 풀빛을 조금 더 띠고, 더미는 석탄·자갈 색 */
+function terrainGeometry(terrain) {
+  const { n, lo, cell, h, heapW, heapKind } = terrain;
+  const pos = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2), col = new Float32Array(n * n * 3);
+  const base = new THREE.Color('#8e8a6c'), grass = new THREE.Color('#6c7350'), top = new THREE.Color('#7f7b5c');
+  const heapCols = terrain.heaps.map((hp) => new THREE.Color(HEAP_COLORS[hp.kind] || hp.color || '#5a564c'));
+  const c = new THREE.Color();
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const k = j * n + i, x = lo + i * cell, z = lo + j * cell, y = h[k];
+      pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z;
+      uv[k * 2] = x / 6; uv[k * 2 + 1] = z / 6;
+      const g = Math.min(1, y / 2.5);
+      c.copy(base).lerp(grass, g * 0.8);
+      if (y > 5) c.lerp(top, Math.min(1, (y - 5) / 3) * 0.6); // 능선 꼭대기는 마른 풀
+      if (heapKind[k]) c.lerp(heapCols[heapKind[k] - 1], heapW[k]);
+      col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
+    }
+  const idx = new Uint32Array((n - 1) * (n - 1) * 6);
+  let p = 0;
+  for (let j = 0; j < n - 1; j++)
+    for (let i = 0; i < n - 1; i++) {
+      const a = j * n + i, b = a + n, cc = a + 1, d = b + 1;
+      idx[p++] = a; idx[p++] = b; idx[p++] = cc;
+      idx[p++] = cc; idx[p++] = b; idx[p++] = d;
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.computeVertexNormals();
+  return g;
+}
+
+export function buildWorld(scene, map, boxes, terrain = null) {
   const world = { lights: [], lampMats: [], containerMeshes: [], interactMeshes: {}, update: () => {} };
   const [lo, hi] = map.bounds, size = hi - lo;
 
@@ -87,8 +123,16 @@ export function buildWorld(scene, map, boxes) {
   // 땅
   const groundTex = noiseTexture(256, '#5d5a43', 40);
   groundTex.repeat.set(size / 6, size / 6);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(size + 40, size + 40), new THREE.MeshStandardMaterial({ color: '#8e8a6c', map: groundTex, roughness: 1 }));
-  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  let ground;
+  if (terrain && terrain.maxH > 0) {
+    groundTex.repeat.set(1, 1);
+    ground = new THREE.Mesh(terrainGeometry(terrain), new THREE.MeshStandardMaterial({ vertexColors: true, map: groundTex, roughness: 1 }));
+    ground.castShadow = true;
+  } else {
+    ground = new THREE.Mesh(new THREE.PlaneGeometry(size + 40, size + 40), new THREE.MeshStandardMaterial({ color: '#8e8a6c', map: groundTex, roughness: 1 }));
+    ground.rotation.x = -Math.PI / 2;
+  }
+  ground.receiveShadow = true; scene.add(ground);
   // 길
   const roadMat = new THREE.MeshStandardMaterial({ color: '#4a4945', roughness: 1, map: noiseTexture(128, '#55544f', 30) });
   for (const [x0, z0, x1, z1] of map.roads) {
@@ -161,7 +205,7 @@ export function buildWorld(scene, map, boxes) {
   const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshStandardMaterial({ color: '#36412c', roughness: 1 }), map.trees.length);
   const mtx = new THREE.Matrix4();
   map.trees.forEach(([x, z, s], i) => {
-    mtx.compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6), new THREE.Vector3(s, s, s));
+    mtx.compose(new THREE.Vector3(x, terrain ? terrain.height(x, z) - 0.2 : 0, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6), new THREE.Vector3(s, s, s));
     trunks.setMatrixAt(i, mtx);
     // 일부는 죽은 나무(잎 없음)
     if (i % 4 === 0) mtx.makeScale(0, 0, 0);

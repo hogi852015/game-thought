@@ -2,8 +2,8 @@
 // A*(8방향, 대각선은 양옆이 열려 있을 때만) + 직선 줄이기(string pulling).
 
 export class NavGrid {
-  constructor(bounds, cell = 1) {
-    this.lo = bounds[0]; this.cell = cell;
+  constructor(bounds, cell = 1, terrain = null) {
+    this.lo = bounds[0]; this.cell = cell; this.terrain = terrain;
     this.n = Math.round((bounds[1] - bounds[0]) / cell);
     this.blocked = new Uint8Array(this.n * this.n);
     this.cost = new Float32Array(this.n * this.n).fill(1);
@@ -18,7 +18,8 @@ export class NavGrid {
   /** 상자가 덮는 칸을 막거나(1) 연다(0). 사람 높이에 걸리는 상자만 본다. */
   stampBox(b, value, margin = 0.3) {
     if (!b.move) return;
-    if (b.max[1] <= 0.45 || b.min[1] >= 1.7) return;
+    const base = b.base ?? 0; // 언덕 위에 놓인 상자는 그 땅 높이 기준
+    if (b.max[1] <= base + 0.45 || b.min[1] >= base + 1.7) return;
     const [c0x, c0z] = this.toCell(b.min[0] - margin, b.min[2] - margin);
     const [c1x, c1z] = this.toCell(b.max[0] + margin, b.max[2] + margin);
     for (let cz = Math.max(0, c0z); cz <= Math.min(this.n - 1, c1z); cz++)
@@ -31,6 +32,18 @@ export class NavGrid {
   build(boxes) {
     this.blocked.fill(0);
     for (const b of boxes) if (!b.disabled) this.stampBox(b, 1);
+    // 너무 가파른 비탈(약 42° 넘음)은 AI가 가지 않는다
+    if (this.terrain && this.terrain.maxH > 0) {
+      if (!this.steep) {
+        this.steep = new Uint8Array(this.n * this.n);
+        for (let cz = 0; cz < this.n; cz++)
+          for (let cx = 0; cx < this.n; cx++) {
+            const [x, z] = this.center(cx, cz);
+            if (this.terrain.slope(x, z) > 0.9) this.steep[this.idx(cx, cz)] = 1;
+          }
+      }
+      for (let i = 0; i < this.steep.length; i++) if (this.steep[i]) this.blocked[i] = 1;
+    }
     this.labelRegions();
   }
   /** 방사능 구역처럼 지나갈 수는 있지만 피하고 싶은 곳 */

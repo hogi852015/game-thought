@@ -84,11 +84,61 @@ export function riverBoxes(map) {
   return out;
 }
 
-export function allBoxes(map) {
+/** 땅 위에 놓는 상자: 바닥을 지형 높이에 맞추고, 경사면이면 조금 묻는다 */
+function grounded(terrain, x0, z0, x1, z1, h) {
+  if (!terrain) return { y0: 0, y1: h, base: 0 };
+  const [lo, hi] = terrain.rangeIn(x0, z0, x1, z1);
+  if (hi - lo < 0.05) return { y0: lo, y1: lo + h, base: lo };
+  return { y0: lo - 0.3, y1: (lo + hi) / 2 + h, base: lo };
+}
+
+/**
+ * 엄폐물(map.cover): 벽·방벽·모래주머니·컨테이너 같은 것들.
+ *  { type:'line', pts:[[x,z],...], h, t(두께), mat, color?, piece(조각 길이, 기본 4), gap(조각 사이 틈, 기본 0) }
+ *    선을 조각으로 잘라 상자로 만든다. 조각마다 땅 높이를 따라가서 언덕 위에도 놓을 수 있다.
+ *  { type:'box', pos:[x,z], size:[w,h,d], stack(쌓은 개수, 기본 1), mat, color? }
+ */
+export function coverBoxes(map, terrain) {
+  const out = [];
+  for (const c of map.cover || []) {
+    const mat = c.mat || 'concrete';
+    if (c.type === 'box') {
+      const [w, h, d] = c.size, [x, z] = c.pos;
+      const g = grounded(terrain, x - w / 2, z - d / 2, x + w / 2, z + d / 2, h);
+      for (let k = 0; k < (c.stack || 1); k++) {
+        const y0 = k === 0 ? g.y0 : g.y1 + (k - 1) * h, y1 = g.y1 + k * h;
+        out.push({ min: [x - w / 2, y0, z - d / 2], max: [x + w / 2, y1, z + d / 2], mat, color: c.colors?.[k] ?? c.color, tag: 'cover', base: g.base });
+      }
+      continue;
+    }
+    const t = c.t ?? 0.4, piece = c.piece ?? 4, gap = c.gap ?? 0;
+    for (let i = 0; i + 1 < c.pts.length; i++) {
+      const [ax, az] = c.pts[i], [bx, bz] = c.pts[i + 1];
+      const len = Math.hypot(bx - ax, bz - az);
+      const n = Math.max(1, Math.round(len / piece));
+      for (let k = 0; k < n; k++) {
+        const u0 = k / n, u1 = (k + 1) / n;
+        const shrink = gap / 2 / len;
+        const p0 = [ax + (bx - ax) * (u0 + (k ? shrink : 0)), az + (bz - az) * (u0 + (k ? shrink : 0))];
+        const p1 = [ax + (bx - ax) * (u1 - (k < n - 1 ? shrink : 0)), az + (bz - az) * (u1 - (k < n - 1 ? shrink : 0))];
+        const x0 = Math.min(p0[0], p1[0]) - t / 2, x1 = Math.max(p0[0], p1[0]) + t / 2;
+        const z0 = Math.min(p0[1], p1[1]) - t / 2, z1 = Math.max(p0[1], p1[1]) + t / 2;
+        const h = Array.isArray(c.h) ? c.h[(i * 7 + k * 3) % c.h.length] : c.h; // 무너진 담: 높이 여러 개를 돌려 쓴다
+        if (!h) continue;
+        const g = grounded(terrain, x0, z0, x1, z1, h);
+        out.push({ min: [x0, g.y0, z0], max: [x1, g.y1, z1], mat, color: c.color, tag: 'cover', base: g.base });
+      }
+    }
+  }
+  return out;
+}
+
+export function allBoxes(map, terrain = null) {
   const [lo, hi] = map.bounds;
   const boxes = [];
   for (const b of map.buildings) boxes.push(...buildingBoxes(b));
   for (const b of map.boxes) boxes.push({ ...b });
+  boxes.push(...coverBoxes(map, terrain));
   for (const t of map.landmarks) if (t.kind === 'cooling_tower') boxes.push(...towerBoxes(t));
   boxes.push(...riverBoxes(map));
   // 외곽 담장
@@ -96,7 +146,10 @@ export function allBoxes(map) {
   boxes.push({ min: [lo - 2, 0, hi], max: [hi + 2, 5, hi + 2], mat: 'concrete', tag: 'edge' });
   boxes.push({ min: [lo - 2, 0, lo], max: [lo, 5, hi], mat: 'concrete', tag: 'edge' });
   boxes.push({ min: [hi, 0, lo], max: [hi + 2, 5, hi], mat: 'concrete', tag: 'edge' });
-  for (const [x, z, s] of map.trees) boxes.push({ min: [x - 0.3 * s, 0, z - 0.3 * s], max: [x + 0.3 * s, 7 * s, z + 0.3 * s], mat: 'tree', visible: false, tag: 'tree' });
+  for (const [x, z, s] of map.trees) {
+    const y = terrain ? terrain.height(x, z) - 0.2 : 0;
+    boxes.push({ min: [x - 0.3 * s, y, z - 0.3 * s], max: [x + 0.3 * s, y + 7 * s, z + 0.3 * s], mat: 'tree', visible: false, tag: 'tree', base: Math.max(0, y + 0.2) });
+  }
   map.containers.forEach((c, i) => {
     const [w, h, d, y] = CONTAINER_SIZES[c.type] || [1, 1, 1, 0];
     if (c.type === 'jacket') return;

@@ -11,7 +11,7 @@ const P = BAL.player;
 export class Player {
   constructor(raid, spawn, profile) {
     this.raid = raid;
-    this.pos = [spawn.pos[0], 0, spawn.pos[1]];
+    this.pos = [spawn.pos[0], raid.col.groundAt(spawn.pos[0], spawn.pos[1]), spawn.pos[1]];
     this.vel = [0, 0, 0];
     this.yaw = THREE.MathUtils.degToRad(spawn.yaw ?? 0); this.pitch = 0;
     this.crouch = 0; this.crouchTarget = 0;
@@ -40,7 +40,7 @@ export class Player {
     if (x > r.x0 && x < r.x1) {
       for (const c of r.crossings) if (z > c.z0 && z < c.z1) return c.kind === 'ford' ? 'water' : c.kind === 'drain' ? 'concrete' : 'metal';
     }
-    if (this.pos[1] > 0.3) return 'metal';
+    if (this.pos[1] - this.raid.col.groundAt(x, z) > 0.3) return 'metal';
     for (const b of map.buildings) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) return 'concrete';
     return 'dirt';
   }

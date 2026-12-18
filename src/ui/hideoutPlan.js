@@ -7,13 +7,14 @@ import {
   canAddFuel, addFuel, hideoutState, working, recipesFor, craftCheck, craft, repairQuote, repair, maxDur, roomOpen, rangeTargets, tick, stashRows,
 } from '../sim/hideout.js';
 import { PART_IDS } from '../sim/body.js';
+import { LAMPS } from '../hideout/geometry.js';
 import { BAL } from '../core/data.js';
 import { playUI } from '../core/audio.js';
 
 const L = HIDEOUT.layout;
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const won = (n) => `₽${Math.round(n).toLocaleString()}`;
-const TUNNEL_DRAW = 92; // 2D 에서는 터널을 이만큼(x)까지만 그리고 끊는다
+const TUNNEL_DRAW = 80; // 2D 에서는 터널을 이만큼(x)까지만 그리고 끊는다
 const hm = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h}시간 ${m}분` : `${m}분 ${s % 60}초`; };
 
 /** 방 → 그 방을 누르면 보여 줄 시설 */
@@ -21,11 +22,6 @@ const ROOM_FAC = {
   substation: 'generator', platform_west: 'workbench', train: 'medbay', ticket: 'stash', shop1: 'stash', shop2: 'stash', shop3: 'stash',
   tunnel: 'range', platform_east: 'range', track_s: 'range', vent: 'decon', office: 'radio', turnstiles: 'gearrack', stairs: 'exit', concourse: null, passage: null, track_n: 'medbay',
 };
-/** 전기가 들어오면 켜지는 천장 등(배치도 위 점). 순서대로 하나씩 켜진다 */
-export const LAMPS = [
-  [-40, 0], [-30, -5], [-30, 5], [-22, 0], [-14, -5], [-14, 5], [-6, 0], [-25, -14], [-11, -14],
-  [4, 0], [12, 0], [20, 0], [28, 0], [36, 0], [44, 0], [52, 0], [23, -6.2], [64, 6.5], [76, 6.5], [88, 6.5],
-];
 
 export function renderBase(h, body) {
   const p = h.p;
@@ -78,9 +74,12 @@ function planSvg(p, sel, onPick, animate) {
       add('path', { d: `M${x1 - 1.5} ${r.z0 - 0.6} l1 2.6 -1 2.6 1 2.6`, stroke: '#c9b458', fill: 'none', 'stroke-width': 0.25 }, g);
       const t = add('text', { x: x1 - 3, y: r.z1 + 1.8, class: 'plan-sub', 'text-anchor': 'end' }, g); t.textContent = '→ 300m 까지';
     }
-    if (r.name) {
+    // 시설 아이콘이 있는 작은 방은 이름을 아이콘 밑 글씨로 대신한다
+    const hasIcon = Object.values(L.anchors).some((a) => Array.isArray(a) && a[0] > r.x0 && a[0] < x1 && a[1] > r.z0 && a[1] < r.z1);
+    const big = ['stairs', 'concourse', 'platform_west', 'track_s', 'tunnel', 'platform_east'].includes(r.id);
+    if (r.name && (!hasIcon || big)) {
       const cx = (r.x0 + x1) / 2, cz = (r.z0 + r.z1) / 2;
-      const t = add('text', { x: cx, y: cz + (r.id === 'platform_west' ? -1.4 : 0.5), class: 'plan-label', 'text-anchor': 'middle' }, g);
+      const t = add('text', { x: cx, y: ({ platform_west: -1.6, track_s: 6.9, track_n: -6.1 })[r.id] ?? cz + 0.5, class: 'plan-label', 'text-anchor': 'middle' }, g);
       t.textContent = r.name;
       if (!open) { const s = add('text', { x: cx, y: cz + 2.1, class: 'plan-sub', 'text-anchor': 'middle' }, g); s.textContent = r.opens && FACILITIES[r.opens].planned ? '닫힘 · 다음 단계' : '닫힘 · 지으면 열림'; }
     }
@@ -99,7 +98,9 @@ function planSvg(p, sel, onPick, animate) {
     add('circle', { cx: a[0], cy: a[1], r: 1.5, fill: f.planned ? '#3a3a33' : lv ? (on ? '#7f9a4a' : '#8a6a2a') : '#3d3b33', stroke: '#c9b458', 'stroke-width': fid === sel ? 0.35 : 0.12 }, g);
     const t = add('text', { x: a[0], y: a[1] + 0.55, class: 'fac-lv', 'text-anchor': 'middle' }, g);
     t.textContent = f.planned ? '…' : String(lv);
-    const n = add('text', { x: a[0], y: a[1] + 3, class: 'plan-sub', 'text-anchor': 'middle' }, g); n.textContent = f.name;
+    const n = add('text', { x: a[0], y: a[1] + 2.6, class: 'plan-name', 'text-anchor': 'middle' }, g); n.textContent = f.name;
+    if (!f.planned && !lv) { const c = add('text', { x: a[0], y: a[1] + 3.7, class: 'plan-sub', 'text-anchor': 'middle' }, g); c.textContent = '안 지음'; }
+    if (f.planned) { const c = add('text', { x: a[0], y: a[1] + 3.7, class: 'plan-sub', 'text-anchor': 'middle' }, g); c.textContent = '다음 단계'; }
     g.addEventListener('click', () => onPick(fid));
   }
   // 출구
@@ -109,6 +110,7 @@ function planSvg(p, sel, onPick, animate) {
   eg.addEventListener('click', () => onPick('exit'));
   // 천장 등(전기 들어오면 차례로 켜진다)
   LAMPS.forEach(([x, z], i) => {
+    if (x > TUNNEL_DRAW - 2) return;
     const room = L.rooms.find((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1);
     const lit = pw && (!room || roomOpen(p, room));
     const c = add('circle', { cx: x, cy: z, r: 0.45, class: `lamp ${lit ? 'lit' : ''} ${lit && animate ? 'anim' : ''}` });

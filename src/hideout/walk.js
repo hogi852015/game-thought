@@ -149,13 +149,14 @@ export class HideoutWalk {
       const fx = new THREE.Mesh(fixGeo, mat); const y = this.lampY(x, z); fx.position.set(x, y, z); this.scene.add(fx);
       const lamp = { mat, delay: this.power && usable ? 0.6 + i * 0.22 : -1, light: null, pos: [x, y - 0.2, z] };
       // 실제 빛은 몇 개만(성능): 짝수 번째 + 터널
-      if (usable && (i % 2 === 0 || x > 58)) { lamp.light = new THREE.PointLight('#ffe2b0', 0, 26, 1.5); lamp.light.position.set(x, y - 0.3, z); this.scene.add(lamp.light); }
+      if (usable && (i % 2 === 0 || x > 58 || (room && !['concourse', 'platform_west', 'platform_east'].includes(room.id)))) { lamp.light = new THREE.PointLight('#ffe2b0', 0, 26, 1.5); lamp.light.position.set(x, y - 0.3, z); this.scene.add(lamp.light); }
       this.lamps.push(lamp);
     });
   }
   lampY(x, z) {
     const r = roomAt(x, z);
     if (r?.id === 'stairs') return 7.2;
+    if (r?.id === 'train') return F + 2.25;
     if (r?.floor === 0 && x > 60) return 4.7;
     return C - 0.15;
   }

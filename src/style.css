@@ -149,3 +149,4 @@ svg.plan .lamp.anim { animation: lampOn 0.5s both; }
 @keyframes lampOn { 0% { fill: #2a2a24; } 40% { fill: #fff2c0; } 55% { fill: #2a2a24; } 100% { fill: #ffd98a; } }
 .build-card { border: 1px solid #55544a; padding: 8px 10px; margin: 8px 0; font-size: 13px; line-height: 1.6; } .build-card button { margin-top: 6px; }
 .fuel-bar { height: 10px; background: #222; border: 1px solid #44443a; } .fuel-bar i { display: block; height: 100%; background: #c9a040; }
+svg.plan .plan-name { font-size: 1.15px; fill: #e8e0c0; pointer-events: none; }

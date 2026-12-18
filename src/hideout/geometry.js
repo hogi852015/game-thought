@@ -14,7 +14,7 @@ export const room = (id) => L.rooms.find((r) => r.id === id);
 /** 전기가 들어오면 켜지는 천장 등 [x, z]. 2D 배치도 점과 같은 자리. 순서대로 하나씩 켜진다 */
 export const LAMPS = [
   [-40, 0], [-30, -5], [-30, 5], [-22, 0], [-14, -5], [-14, 5], [-6, 0], [-25, -14], [-11, -14],
-  [4, 0], [12, 0], [20, 0], [28, 0], [36, 0], [44, 0], [52, 0], [23, -6.2], [64, 6.5], [76, 6.5], [88, 6.5],
+  [4, 0], [12, 0], [20, 0], [28, 0], [36, 0], [44, 0], [52, 0], [17, -6.2], [64, 6.5], [76, 6.5], [88, 6.5],
 ];
 /** 비상등(처음부터 켜져 있는 흐린 등): 쓸 수 있는 곳만 */
 export const EMERGENCY = [[-40, 0], [-18, 0], [-5, 0], [10, 0], [30, 0]];
@@ -124,7 +124,12 @@ export function stationGeometry(p) {
   box(out, ss.x0 + 0.5, F, ss.z0 + 0.5, ss.x0 + 3, F + 2.6, ss.z0 + 2.5, 'metal'); // 죽은 변압기
   box(out, ss.x1 - 3, F, ss.z0 + 0.5, ss.x1 - 0.5, F + 2.6, ss.z0 + 2.5, 'metal');
   const ga = L.anchors.generator;
-  if (level(p, 'generator') > 0) box(out, ga[0] - 1.3, F, ga[1] - 0.7, ga[0] + 1.3, F + 1.5, ga[1] + 0.7, 'generator', { tag: 'generator' });
+  if (level(p, 'generator') > 0) {
+    box(out, ga[0] - 1.3, F, ga[1] - 0.7, ga[0] + 1.3, F + 1.5, ga[1] + 0.7, 'generator', { tag: 'generator' });
+    box(out, ga[0] - 1.0, F + 1.5, ga[1] - 0.15, ga[0] - 0.7, C, ga[1] + 0.15, 'metal', { move: false }); // 배기관
+    box(out, ga[0] + 1.3, F, ga[1] - 0.6, ga[0] + 1.6, F + 1.8, ga[1] + 0.6, 'metal'); // 제어반
+    for (let i = 0; i < Math.min(3, level(p, 'generator')); i++) box(out, ss.x0 + 0.6 + i * 0.6, F, ss.z1 - 1.0, ss.x0 + 1.05 + i * 0.6, F + 0.6, ss.z1 - 0.7, 'rust'); // 연료통
+  }
   // ---------- 역무실·환기실(다음 단계): 닫힌 문 ----------
   for (const id of ['office', 'vent']) if (!open(id)) doorLeaf(out, room(id), 'rust', 'door');
   // ---------- 작업대 ----------

@@ -13,6 +13,7 @@ h3 { margin: 10px 0 6px; font-size: 13px; color: #c9b458; font-weight: 600; lett
 /* HUD */
 #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
 #hud.on { display: block; }
+#suppress { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 22%, rgba(0, 0, 0, 0.7) 58%, rgba(0, 0, 0, 1) 100%); opacity: 0; pointer-events: none; }
 #vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(140, 0, 0, 0.8) 100%); opacity: 0; }
 #dmg-dir { position: absolute; left: 50%; top: 50%; width: 260px; height: 260px; transform: translate(-50%, -50%); opacity: 0; }
 #dmg-dir div { position: absolute; left: 50%; top: 0; width: 40px; height: 14px; margin-left: -20px; background: linear-gradient(#c22, transparent); clip-path: polygon(0 100%, 50% 0, 100% 100%); }

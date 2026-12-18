@@ -10,7 +10,7 @@ export class Hud {
     this.notes = $('notes'); this.big = $('big-note'); this.sub = $('subtitle'); this.prompt = $('prompt');
     this.center = $('center-progress'); this.centerLabel = $('center-label'); this.ring = $('ring-fg');
     this.status = $('status'); this.bodyFig = $('body-fig'); this.extractEl = $('extract');
-    this.vignette = $('vignette'); this.dmgDir = $('dmg-dir'); this.stam = $('stamina-fill'); this.extractList = $('extract-list');
+    this.vignette = $('vignette'); this.suppressEl = $('suppress'); this.dmgDir = $('dmg-dir'); this.stam = $('stamina-fill'); this.extractList = $('extract-list');
     this.bigT = 0; this.subT = 0; this.extractListT = 0;
     this.buildBody();
   }
@@ -64,6 +64,8 @@ export class Hud {
     if (this.extractListT > 0 && (this.extractListT -= dt) <= 0) this.extractList.style.opacity = 0;
     this.vignette.style.opacity = Math.max(0, parseFloat(this.vignette.style.opacity || 0) - dt * 0.8);
     this.dmgDir.style.opacity = Math.max(0, parseFloat(this.dmgDir.style.opacity || 0) - dt * 0.7);
+    // 제압: 화면 가장자리가 어두워진다
+    this.suppressEl.style.opacity = String(Math.min(1, p.suppression * BAL.suppression.vignette));
     // 가운데 진행도: 삽탄(12/30) 또는 행동 진행
     const L = w.loadingProgress();
     let frac = null, label = '';
@@ -98,6 +100,8 @@ export class Hud {
     const m = raid.loadout.equip.mask; if (m && m.filter > 0 && p.radRate > 0.05) st.push(`<span>필터 ${Math.ceil(m.filter)}s</span>`);
     if (p.flashlight) st.push('<span>손전등</span>');
     if (p.crouchTarget) st.push('<span>앉음</span>');
+    if (p.breath.holding) st.push('<span>숨 참음</span>');
+    else if (p.breath.outOfBreath > 0.3) st.push('<span class="warn">숨 가쁨</span>');
     if (w.shoulder < 0) st.push('<span>좌수</span>');
     const wname = w.inst ? ITEMS[w.inst.id].short : '맨손';
     st.push(`<span class="weap">${wname}${w.shellPref ? ' · ' + ITEMS[w.shellPref].short : ''}</span>`);

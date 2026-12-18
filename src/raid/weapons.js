@@ -5,6 +5,7 @@ import { WEAPONS, AMMO, ITEMS, BAL } from '../core/data.js';
 import { carryGrids, findItems, removeFrom, autoInsert, newItem, magLevelText, ammoFitsMag } from '../sim/inventory.js';
 import { playGunshot, playUI } from '../core/audio.js';
 import { clamp, rand } from '../core/rng.js';
+import { swayAmplitude, swayShape } from '../sim/aim.js';
 
 const MAG = BAL.magazines;
 const deg = THREE.MathUtils.degToRad;
@@ -17,6 +18,7 @@ export class WeaponHandler {
     this.ads = false; this.adsT = 0;
     this.nextShot = 0; this.shotIndex = 0; this.lastShot = -10; this.triggerLatched = false;
     this.recoilP = 0; this.recoilY = 0; this.kick = 0;
+    this.swayAmp = 0; this.swayPhase = Math.random() * 6; this.swayP = 0; this.swayY = 0;
     this.shellPref = null;
     this.shoulder = 1; // 1 오른쪽 어깨, -1 왼쪽 어깨(좌수)
     this.buildViewmodel();
@@ -81,6 +83,7 @@ export class WeaponHandler {
     }
     if (d && now - this.lastShot > d.recoilReset) this.shotIndex = 0;
     this.kick = Math.max(0, this.kick - dt * 8);
+    this.updateSway(dt);
     this.updateViewmodel(dt, input);
   }
 
@@ -130,7 +133,6 @@ export class WeaponHandler {
       + sp.move * moving * THREE.MathUtils.lerp(BAL.aim.hipMoveSpreadMul, 1 - BAL.aim.adsMoveSpreadCut, this.adsT)
       + Math.min(sp.max, sp.perShot * this.shotIndex) * hipOnly;
     if (!p.moveState.onGround) spread += 3;
-    if (p.body.armFractured() && p.body.painkiller <= 0) spread *= 1.6;
     // 반동 (고정 패턴)
     const pat = d.recoil[Math.min(this.shotIndex, d.recoil.length - 1)];
     const rmul = (p.crouch > 0.5 ? 0.8 : 1) * (p.body.armFractured() ? 1.4 : 1);
@@ -363,8 +365,7 @@ export class WeaponHandler {
     // 걷기 흔들림
     const bob = p.speedNow * (1 - this.adsT * 0.85);
     pos.x += Math.sin(t * 7) * 0.004 * bob; pos.y += Math.abs(Math.cos(t * 7)) * 0.005 * bob;
-    // 팔 골절 흔들림
-    if (p.body.armFractured() && p.body.painkiller <= 0) { pos.x += Math.sin(t * 2.3) * 0.006; pos.y += Math.sin(t * 3.1) * 0.006; }
+    // 팔 골절 흔들림은 조준 흔들림(updateSway)으로 옮겼다: 총 모델만 따로 떨면 조준점과 어긋나 보인다
     let rotX = 0, rotZ = 0, lower = 0;
     pos.z += this.kick * 0.05; rotX += this.kick * 0.08;
     if (p.sprinting) { rotX -= 0.35; rotZ += 0.4; pos.x -= 0.05; }
@@ -404,8 +405,24 @@ export class WeaponHandler {
       this.thumb.position.set(0, 0.09 + (1 - push) * 0.02, 0.02);
     }
   }
-  /** 카메라에 더할 반동 각도 */
-  recoilOffset() { return [this.recoilP, this.recoilY]; }
+  /** 조준 흔들림: 숨쉬기·달린 직후·제압·팔 골절·숨 가쁨. 카메라(=조준점)가 실제로 움직이고 탄은 화면 가운데로 간다 */
+  updateSway(dt) {
+    const p = this.player;
+    const target = swayAmplitude({
+      adsT: this.adsT, exert: p.exert, suppression: p.suppression,
+      armFractured: p.body.armFractured() && p.body.painkiller <= 0,
+      outOfBreath: p.breath.outOfBreath, staminaFrac: p.stamina / BAL.player.stamina.max,
+      crouch: p.crouch, holdMul: p.breath.swayMul(),
+    });
+    this.swayAmp += (target - this.swayAmp) * Math.min(1, dt * 3);
+    // 숨이 빠를수록 빨리 흔들린다. 숨을 참으면 거의 멈춘다
+    const hz = (0.22 + 0.35 * p.exert + 0.3 * p.breath.outOfBreath + 0.15 * p.suppression) * (1 - 0.7 * p.breath.holdK);
+    this.swayPhase += dt * Math.PI * 2 * hz;
+    const [sp, sy] = swayShape(this.swayPhase, this.raid.time, p.suppression);
+    this.swayP = deg(this.swayAmp) * sp; this.swayY = deg(this.swayAmp) * sy;
+  }
+  /** 카메라에 더할 각도: 반동 + 조준 흔들림 */
+  recoilOffset() { return [this.recoilP + this.swayP, this.recoilY + this.swayY]; }
 }
 
 function easeInOut(x) { return x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2; }

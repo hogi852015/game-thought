@@ -1,6 +1,6 @@
 // 레이드 한 판: 맵·적·변이체·상자·발전기·아치교·탈출·30분 타이머를 묶는다.
 import * as THREE from 'three';
-import { BAL, MAPS, ITEMS, ENEMIES, LOOT } from '../core/data.js';
+import { BAL, MAPS, ITEMS, ENEMIES, LOOT, AMMO } from '../core/data.js';
 import { allBoxes, CONTAINER_SIZES } from './mapgeom.js';
 import { CollisionWorld } from './collision.js';
 import { Terrain } from './terrain.js';
@@ -13,19 +13,22 @@ import { Monster } from './monster.js';
 import { Effects } from './effects.js';
 import { resolveHit, armorForPart } from '../sim/combat.js';
 import { rollLoot } from '../sim/loot.js';
+import { rollLayout } from '../sim/layout.js';
 import { makeGrid, autoInsert, carryGrids, consumeItem, countItem, newLoadout } from '../sim/inventory.js';
 import { notifyQuests, activeVisitSpots } from '../sim/quests.js';
 import { setListener, playHit, playUI, playStep, startLoop, loopGainFor, updateGeiger, playWhiz } from '../core/audio.js';
 import { rand, chance, pickWeighted } from '../core/rng.js';
 
 const deg = THREE.MathUtils.degToRad;
+const AMMO_PELLETS = (id) => AMMO[id]?.pellets || 1;
 
 export class Raid {
   /** opts.scav = 두 번째 캐릭터로 출격(opts.loadout 은 그 캐릭터의 장비) */
   constructor(app, profile, { mapId = 'riverside', scav = false, loadout = null } = {}) {
     this.app = app; this.profile = profile; this.settings = app.settings;
     this.hud = app.hud; this.ui = app.ui;
-    this.map = MAPS[mapId];
+    // 매판 배치가 달라진다: 적 분대는 구역별 후보 자리 중 일부, 상자는 묶음별 일부·희귀 상자는 확률
+    this.map = rollLayout(MAPS[mapId]);
     this.scav = scav;
     this.loadout = loadout || profile.loadout;
     // 두 번째 캐릭터는 레이드가 시작되고 10분쯤 지나서 들어간다
@@ -171,22 +174,36 @@ export class Raid {
     } else {
       const h = this.playerHitTest(origin, dir, bestT);
       if (h) { bestT = h.t; target = 'player'; part = h.part; }
-      else {
-        // 머리 근처로 스쳐 가면 '휙' 소리
-        const pe = this.player.eye();
-        const v = [pe[0] - origin[0], pe[1] - origin[1], pe[2] - origin[2]];
-        const t = v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2];
-        if (t > 0 && t < bestT) {
-          const c = [origin[0] + dir[0] * t - pe[0], origin[1] + dir[1] * t - pe[1], origin[2] + dir[2] * t - pe[2]];
-          if (Math.hypot(...c) < 1.6) playWhiz([origin[0] + dir[0] * t, origin[1] + dir[1] * t, origin[2] + dir[2] * t]);
-        }
-      }
+      else this.nearMiss(origin, dir, bestT, ammoId);
     }
     const end = [origin[0] + dir[0] * bestT, origin[1] + dir[1] * bestT, origin[2] + dir[2] * bestT];
     if (tracer) this.effects.tracer([origin[0] + dir[0] * 1.5, origin[1] + dir[1] * 1.5 - 0.05, origin[2] + dir[2] * 1.5], end);
     if (target === 'player') this.hitPlayer(part, ammoId, bestT, falloff, origin, shooter);
     else if (target) this.hitEnemy(target, part, ammoId, bestT, falloff, end);
-    else if (wh) this.effects.impact(end, wh.normal, wh.box.mat);
+    else if (wh) {
+      this.effects.impact(end, wh.normal, wh.box.mat);
+      // 적 탄이 바로 옆 벽·땅에 박혀도 움찔한다
+      if (shooter !== 'player') {
+        const SU = BAL.suppression, pe = this.player.eye();
+        const d = Math.hypot(end[0] - pe[0], end[1] - pe[1], end[2] - pe[2]);
+        if (d < SU.impactRadius) this.player.addSuppression(SU.perImpact * (1 - d / SU.impactRadius) / (AMMO_PELLETS(ammoId)));
+      }
+    }
+  }
+  /** 적 탄이 머리 근처로 스쳐 감: 휙(권총·산탄) 또는 딱(소총 초음속) 소리 + 제압 */
+  nearMiss(origin, dir, bestT, ammoId) {
+    const SU = BAL.suppression;
+    const pe = this.player.eye();
+    const v = [pe[0] - origin[0], pe[1] - origin[1], pe[2] - origin[2]];
+    const t = v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2];
+    if (t <= 0 || t >= bestT) return;
+    const at = [origin[0] + dir[0] * t, origin[1] + dir[1] * t, origin[2] + dir[2] * t];
+    const d = Math.hypot(at[0] - pe[0], at[1] - pe[1], at[2] - pe[2]);
+    if (d >= SU.radius) return;
+    const pellets = AMMO_PELLETS(ammoId);
+    // 산탄은 알이 여러 개라 소리는 첫 알만
+    if (!this._whizAt || this.time - this._whizAt > 0.03) { playWhiz(at, { crack: ammoId.startsWith('ammo_762'), close: 1 - d / SU.radius }); this._whizAt = this.time; }
+    this.player.addSuppression(SU.perNearMiss * (0.35 + 0.65 * (1 - d / SU.radius)) / pellets);
   }
   playerHitTest(o, d, maxT) {
     const p = this.player; if (p.body.dead) return null;
@@ -219,10 +236,11 @@ export class Raid {
     const r = resolveHit({ ammoId, part, armorInst: armor, dist, falloff });
     e.body.applyDamage(part, r.damage, '총상');
     if (r.bleed) e.body.addBleed(part);
+    if (r.fracture) e.body.addFracture(part);
     playHit(r.blocked ? (part === 'head' ? 'helmet' : 'armor') : part === 'head' ? 'head' : 'flesh', point);
     this.effects.impact(point, [0, 0.4, 0], r.blocked ? 'metal' : 'blood');
     this.makeSquadHostile(e);
-    e.onHit(this.player.pos, part);
+    e.onHit(this.player.pos, part, r);
     if (e.body.dead && !e.dead) e.die('총상');
   }
   hitPlayer(part, ammoId, dist, falloff, from, shooter) {
@@ -239,6 +257,7 @@ export class Raid {
     this.effects.shake(r.blocked ? 0.25 : 0.45);
     this.hud.damage(from, p, r);
     p.lastHurt = this.time;
+    p.addSuppression(BAL.suppression.perHit);
   }
   monsterClaw(m) {
     const p = this.player;
@@ -266,6 +285,7 @@ export class Raid {
       this.effects.shake(0.9 * k + 0.2);
       this.hud.damage(pos, p, { blocked: false });
     } else if (d < 40) this.effects.shake(0.3);
+    if (d < 25) p.addSuppression(0.6 * (1 - d / 25));
     for (const e of this.enemies) {
       if (e.dead) continue;
       const de = Math.hypot(e.pos[0] - pos[0], e.pos[2] - pos[2]);

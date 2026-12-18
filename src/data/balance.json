@@ -59,6 +59,7 @@
   "radius": 0.35,
   "stepHeight": 0.45,
   "fovHorizontal": 95,
+  "breath": { "_doc": "정조준 중 Shift 누르고 있기 = 숨참기. holdSeconds 동안 흔들림이 holdSwayMul 배로 줄고 스태미나를 초당 drainPerSecond 쓴다. 끝까지 참으면 숨이 가빠(outOfBreath=1) 더 흔들리고 exhaustStaminaCost 를 더 쓴다. 숨은 초당 recoverPerSecond 초씩 돌아오고 minToStart 초 넘게 차야 다시 참을 수 있다", "holdSeconds": 4, "holdSwayMul": 0.12, "drainPerSecond": 3, "exhaustStaminaCost": 15, "recoverPerSecond": 0.8, "minToStart": 1.5, "minStamina": 8, "outOfBreathDecay": 0.25, "earlyReleaseOutOfBreath": 0.35 },
   "lean": { "offset": 0.38, "drop": 0.06, "rollDeg": 13, "speed": 9, "headRadius": 0.18, "chestK": 0.55 },
   "stamina": {
    "max": 100,
@@ -181,6 +182,7 @@
   "detectDarkMul": 2.0,
   "detectFlashlightInDarkMul": 0.6,
   "detectDecayPerSecond": 0.35,
+  "hitReact": { "_doc": "적 부위 피격 반응. 다리: legStumbleSeconds 동안 휘청(거의 못 움직임) 뒤 legSlowSeconds 동안 legSlowMul 속도, 다리 골절·파괴면 계속 limpMul. 팔: armShakeSeconds 동안 조준 오차 +armAimErrorDeg도(점점 줄어듦)·연사 끊김 armBurstDelay초, 팔 골절·파괴면 조준 오차 armFracturedAimMul배. 머리(헬멧에 막혀도): headStunSeconds 동안 못 쏨", "legStumbleSeconds": 0.5, "legSlowSeconds": 3, "legSlowMul": 0.5, "limpMul": 0.6, "armShakeSeconds": 2.5, "armAimErrorDeg": 5, "armBurstDelay": 0.5, "armFracturedAimMul": 1.8, "headStunSeconds": 0.7 },
   "forcedMissShots": 2,
   "forcedMissChance": 0.7,
   "thinkInterval": 0.3,
@@ -247,5 +249,15 @@
   "centerBias": 0.6,
   "hipMoveSpreadMul": 0.3,
   "shoulderSwapSeconds": 0.4
+ },
+ "suppression": {
+  "_doc": "플레이어 제압. 적 탄이 radius(m) 안으로 스치면 perNearMiss×(가까울수록 큼), 근처에 박히면 perImpact, 맞으면 perHit 만큼 쌓인다(최대 1). delaySeconds 동안 안 쌓이면 초당 decayPerSecond 씩 풀린다. 화면 가장자리가 어두워지고(vignette) 조준이 흔들린다",
+  "radius": 2.5, "perNearMiss": 0.22, "perImpact": 0.1, "impactRadius": 2.2, "perHit": 0.35,
+  "delaySeconds": 1.2, "decayPerSecond": 0.3, "vignette": 1.0
+ },
+ "sway": {
+  "_doc": "조준 흔들림(도). 랜덤 퍼짐이 아니라 화면(조준점)이 실제로 움직이고 탄은 보이는 곳으로 간다. 평소 base, 달린 직후 exert(달리면 sprintFillSeconds 동안 차오르고 calmSeconds 동안 가라앉음), 제압 suppressed, 팔 골절 armFracture, 숨 가쁨 outOfBreath, 스태미나 바닥 lowStamina. 앉으면 crouchMul. 지향사격일 땐 호흡분 hipBreathMul, 제압·골절분 hipStressMul 만 남는다",
+  "base": 0.12, "exert": 0.9, "suppressed": 0.8, "armFracture": 0.7, "outOfBreath": 1.0, "lowStamina": 0.35,
+  "crouchMul": 0.75, "sprintFillSeconds": 4, "calmSeconds": 6, "hipBreathMul": 0.2, "hipStressMul": 0.6
  }
 }

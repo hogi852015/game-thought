@@ -5,6 +5,7 @@ import { Body } from '../sim/body.js';
 import { loadoutWeight, carryGrids, consumeItem, findItems, removeFrom } from '../sim/inventory.js';
 import { playStep, playUI } from '../core/audio.js';
 import { clamp, lerp } from '../core/rng.js';
+import { Breath } from '../sim/aim.js';
 
 const P = BAL.player;
 
@@ -29,6 +30,16 @@ export class Player {
     this.lastHurt = -10;
     this.radRate = 0;
     this.sprinting = false;
+    // 조준 흔들림 재료: 달린 직후 숨참(exert), 제압(suppression), 숨참기(breath)
+    this.exert = 0;
+    this.suppression = 0; this.lastSuppressed = -10;
+    this.breath = new Breath();
+  }
+  /** 적 탄이 스치거나 근처에 박히면 제압이 쌓인다(최대 1) */
+  addSuppression(x) {
+    if (x <= 0 || this.body.dead) return;
+    this.suppression = Math.min(1, this.suppression + x);
+    this.lastSuppressed = this.raid.time;
   }
   get loadout() { return this.raid.loadout; }
   eyeHeight() { return lerp(P.height - 0.1, P.crouchHeight - 0.1, this.crouch); }
@@ -123,6 +134,7 @@ export class Player {
     if (!uiOpen && input.wasPressed('Space') && this.moveState.onGround && this.stamina > P.stamina.jumpCost && !raid.weapons?.loading) {
       this.vel[1] = P.jumpSpeed * (this.body.legFractured() ? 0.6 : 1);
       this.stamina -= P.stamina.jumpCost; this.staminaDelay = P.stamina.regenDelay;
+      this.exert = Math.min(1, this.exert + 0.12);
       this.crouchTarget = 0;
     }
     this.vel[1] -= P.gravity * dt;
@@ -135,6 +147,7 @@ export class Player {
     else if (this.staminaDelay > 0) this.staminaDelay -= dt;
     else this.stamina = Math.min(this.staminaMax(), this.stamina + P.stamina.regen * dt);
     this.stamina = Math.max(0, Math.min(this.stamina, this.staminaMax()));
+    this.updateBreath(dt, input, uiOpen);
 
     // 발소리 (AI도 듣는다)
     this.speedNow = Math.hypot(this.vel[0], this.vel[2]);
@@ -159,6 +172,21 @@ export class Player {
     this.updateAction(dt, input);
     if (input.wasPressed('KeyT') && !uiOpen) { this.flashlight = !this.flashlight; playUI('click'); }
     if (body.dead) raid.onPlayerDeath(body.killedBy);
+  }
+
+  // 달린 직후 숨참·숨참기(정조준 중 Shift)·제압 풀림
+  updateBreath(dt, input, uiOpen) {
+    const S = BAL.sway, SU = BAL.suppression;
+    if (this.sprinting) this.exert = Math.min(1, this.exert + dt / S.sprintFillSeconds);
+    else this.exert = Math.max(0, this.exert - dt / S.calmSeconds);
+    const shift = input.isDown('ShiftLeft') || input.isDown('ShiftRight');
+    const want = !uiOpen && !!this.raid.weapons?.ads && shift;
+    const { staminaCost, event } = this.breath.update(dt, want, this.stamina);
+    if (staminaCost > 0) { this.stamina = Math.max(0, this.stamina - staminaCost); this.staminaDelay = P.stamina.regenDelay; }
+    if (event === 'hold') playUI('inhale');
+    else if (event === 'release') playUI('exhale');
+    else if (event === 'gasp') { playUI('gasp'); this.raid.hud.note('숨이 찬다', 2); }
+    if (this.raid.time - this.lastSuppressed > SU.delaySeconds) this.suppression = Math.max(0, this.suppression - SU.decayPerSecond * dt);
   }
 
   // 기울이기: Q 왼쪽, E 오른쪽(누르고 있는 동안). 달리면 풀린다. 벽이 있으면 그만큼만 나간다.

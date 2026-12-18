@@ -123,11 +123,16 @@ export function playImpact(pos, mat = 'concrete') {
   noise(t, 0.06, dest, { type: 'bandpass', freq: mat === 'metal' ? 3500 : 1600, gain: 0.25 * g, decay: 0.05 });
   if (mat === 'metal') tone(t, 0.15, dest, { type: 'triangle', freq: 1800 + Math.random() * 800, gain: 0.06 * g });
 }
-/** 머리 위로 총알이 스쳐 지나가는 소리 */
-export function playWhiz(pos) {
+/** 머리 근처로 총알이 스쳐 지나가는 소리. crack = 소총 초음속 탄의 날카로운 '딱', close 0~1 = 가까울수록 크게 */
+export function playWhiz(pos, { crack = false, close = 0.5 } = {}) {
   if (!ctx) return;
   const t = ctx.currentTime, dest = out(pos);
-  noise(t, 0.12, dest, { type: 'bandpass', freq: 2500, q: 3, gain: 0.25, attack: 0.03, decay: 0.12 });
+  const g = 0.5 + close * 0.7;
+  if (crack) {
+    noise(t, 0.012, dest, { type: 'highpass', freq: 2500, gain: 0.9 * g, attack: 0.0005, decay: 0.011 });
+    noise(t + 0.004, 0.05, dest, { type: 'bandpass', freq: 1400, q: 1.2, gain: 0.3 * g, decay: 0.045 });
+  }
+  noise(t + (crack ? 0.01 : 0), 0.13, dest, { type: 'bandpass', freq: 2200 + Math.random() * 900, q: 3, gain: 0.28 * g, attack: 0.03, decay: 0.12 });
 }
 
 export function playUI(name, pos = null) {
@@ -147,6 +152,10 @@ export function playUI(name, pos = null) {
     case 'beep': tone(t, 0.12, dest, { type: 'sine', freq: 880, gain: 0.15 }); break;
     case 'hurt': tone(t, 0.25, dest, { type: 'sine', freq: 90, freqEnd: 40, gain: 0.7 }); noise(t, 0.15, dest, { type: 'lowpass', freq: 400, gain: 0.4 }); break;
     case 'tinnitus': tone(t, 2.5, dest, { type: 'sine', freq: 3900, gain: 0.04, attack: 0.05 }); break;
+    // 숨참기: 들이쉬기·내쉬기·숨이 터짐
+    case 'inhale': noise(t, 0.45, dest, { type: 'bandpass', freq: 900, q: 0.8, gain: 0.12, attack: 0.2, decay: 0.25 }); break;
+    case 'exhale': noise(t, 0.6, dest, { type: 'bandpass', freq: 650, q: 0.7, gain: 0.14, attack: 0.05, decay: 0.55 }); break;
+    case 'gasp': for (let i = 0; i < 3; i++) { noise(t + i * 0.55, 0.3, dest, { type: 'bandpass', freq: 1100, q: 0.8, gain: 0.2, attack: 0.04, decay: 0.25 }); noise(t + i * 0.55 + 0.3, 0.25, dest, { type: 'bandpass', freq: 700, q: 0.7, gain: 0.15, attack: 0.03, decay: 0.2 }); } break;
     case 'click': tone(t, 0.02, dest, { type: 'square', freq: 1200, gain: 0.05 }); break;
     case 'explosion': { const g = Math.max(0.1, distGain(distOf(pos), 300)); noise(t, 1.6, dest, { type: 'lowpass', freq: 600, gain: 1.0 * g, decay: 1.4 }); tone(t, 0.6, dest, { freq: 60, freqEnd: 25, gain: 0.9 * g }); break; }
     case 'clank': { const g = distGain(distOf(pos), 120); tone(t, 0.6, dest, { type: 'triangle', freq: 220, freqEnd: 180, gain: 0.3 * g }); noise(t, 0.2, dest, { type: 'bandpass', freq: 900, gain: 0.4 * g }); break; }

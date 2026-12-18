@@ -133,7 +133,7 @@ export class CollisionWorld {
         for (const b of this.cells[cz * this.n + cx]) {
           if (b.disabled || this.stamp[b._i] === gen) continue;
           this.stamp[b._i] = gen;
-          if (filter && !b[filter]) continue;
+          if (filter && !(typeof filter === 'function' ? filter(b) : b[filter])) continue;
           const hit = rayBox(o, d, b.min, b.max, bestT);
           if (hit && hit.t < bestT) { bestT = hit.t; best = { t: hit.t, box: b, normal: hit.normal }; }
         }

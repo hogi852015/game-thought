@@ -40,6 +40,7 @@ const app = {
     return b;
   },
 };
+if (import.meta.env.DEV) window.__app = app; // 개발 중 디버그용
 app.ui = new InventoryUI($('inv'), app);
 app.hideout = new Hideout($('hideout'), app);
 app.extraMenu = (inst, src) => {

@@ -15,6 +15,7 @@ export class Player {
     this.vel = [0, 0, 0];
     this.yaw = THREE.MathUtils.degToRad(spawn.yaw ?? 0); this.pitch = 0;
     this.crouch = 0; this.crouchTarget = 0;
+    this.lean = 0; this.leanMax = 1; // -1 왼쪽 ~ 1 오른쪽. leanMax: 벽에 막혀 갈 수 있는 만큼
     this.moveState = { onGround: true };
     this.stamina = P.stamina.max; this.staminaDelay = 0;
     this.body = new Body();
@@ -31,7 +32,20 @@ export class Player {
   }
   get loadout() { return this.raid.loadout; }
   eyeHeight() { return lerp(P.height - 0.1, P.crouchHeight - 0.1, this.crouch); }
-  eye() { return [this.pos[0], this.pos[1] + this.eyeHeight(), this.pos[2]]; }
+  eye() {
+    const [ox, oz] = this.leanOffset(1);
+    return [this.pos[0] + ox, this.pos[1] + this.eyeHeight() - Math.abs(this.lean) * P.lean.drop, this.pos[2] + oz];
+  }
+  /** 기울이기로 옆으로 나간 거리(월드 x,z). k: 머리 1, 가슴은 그보다 덜 */
+  leanOffset(k = 1) {
+    const d = this.lean * P.lean.offset * k;
+    return [Math.cos(this.yaw) * d, -Math.sin(this.yaw) * d];
+  }
+  /** 적이 노리는 가슴 높이 점(기울이면 같이 옮겨진다) */
+  chest() {
+    const [ox, oz] = this.leanOffset(P.lean.chestK);
+    return [this.pos[0] + ox, this.pos[1] + this.eyeHeight() - 0.45, this.pos[2] + oz];
+  }
   forward() { return [-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch)]; }
   weight() { return loadoutWeight(this.loadout); }
 
@@ -86,6 +100,7 @@ export class Player {
     // 앉기
     if (!uiOpen && (input.wasPressed('KeyC') || input.wasPressed('ControlLeft'))) this.crouchTarget = this.crouchTarget ? 0 : 1;
     this.crouch += (this.crouchTarget - this.crouch) * Math.min(1, dt * 8);
+    this.updateLean(dt, input, uiOpen);
 
     // 이동 입력
     let mx = 0, mz = 0;
@@ -145,6 +160,28 @@ export class Player {
     if (input.wasPressed('KeyT') && !uiOpen) { this.flashlight = !this.flashlight; playUI('click'); }
     if (body.dead) raid.onPlayerDeath(body.killedBy);
   }
+
+  // 기울이기: Q 왼쪽, E 오른쪽(누르고 있는 동안). 달리면 풀린다. 벽이 있으면 그만큼만 나간다.
+  updateLean(dt, input, uiOpen) {
+    let want = 0;
+    if (!uiOpen && !this.sprinting) {
+      if (input.isDown('KeyQ')) want -= 1;
+      if (input.isDown('KeyE')) want += 1;
+    }
+    // 머리가 벽을 뚫지 않게: 기울인 쪽으로 광선을 쏴서 막히면 줄인다
+    if (want) {
+      const base = [this.pos[0], this.pos[1] + this.eyeHeight(), this.pos[2]];
+      const dir = [Math.cos(this.yaw) * want, 0, -Math.sin(this.yaw) * want];
+      const reach = P.lean.offset + P.lean.headRadius;
+      const hit = this.raid.col.raycast(base, dir, reach, LEAN_BLOCK);
+      const room = hit ? Math.max(0, hit.t - P.lean.headRadius) / P.lean.offset : 1;
+      want *= Math.min(1, room);
+    }
+    this.lean += (want - this.lean) * Math.min(1, dt * P.lean.speed);
+    if (Math.abs(this.lean) < 0.002 && !want) this.lean = 0;
+  }
+  /** 카메라 기울기(라디안) */
+  leanRoll() { return -this.lean * THREE.MathUtils.degToRad(P.lean.rollDeg); }
 
   onLand(h) {
     this.raid.emitSound(this.pos, BAL.sounds.jumpLand, 'land', 'player');
@@ -257,4 +294,6 @@ export class Player {
     this.useItem(pick.inst, pick.grid);
   }
 }
+// 머리를 막는 것: 보이는 단단한 물체(강물·맵 끝 같은 안 보이는 벽은 빼고)
+const LEAN_BLOCK = (b) => b.move && b.visible !== false;
 const PART_DESTROYED = (b) => Object.keys(b.hp).some((p) => b.hp[p] <= 0);

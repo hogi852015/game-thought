@@ -156,10 +156,14 @@ export class Raid {
     const ox = o[0] - p.pos[0], oz = o[2] - p.pos[2];
     const lo = [ox * c + oz * s, (o[1] - p.pos[1]) / scale, -ox * s + oz * c];
     const ld = [d[0] * c + d[2] * s, d[1] / scale, -d[0] * s + d[2] * c];
+    // 기울이면 상체가 옆으로 나간다(머리 전부, 가슴·팔은 덜). 다리는 제자리
+    const leanX = p.lean * BAL.player.lean.offset;
+    const leanK = { head: 1, thorax: BAL.player.lean.chestK, armL: BAL.player.lean.chestK, armR: BAL.player.lean.chestK };
     let best = null;
     for (const [part, h] of Object.entries(HITBOXES)) {
       const min = h.c.map((v, i) => v - h.s[i] / 2), max = h.c.map((v, i) => v + h.s[i] / 2);
-      const t = slab(lo, ld, min, max, best ? best.t : maxT);
+      const sx = leanX * (leanK[part] || 0);
+      const t = slab([lo[0] - sx, lo[1], lo[2]], ld, min, max, best ? best.t : maxT);
       if (t != null) best = { t, part };
     }
     return best;
@@ -367,7 +371,7 @@ export class Raid {
     const [rp, ry] = this.weapons.recoilOffset();
     const sh = this.effects.shakeOffset;
     this.camera.position.set(eye[0], eye[1], eye[2]);
-    this.camera.rotation.set(p.pitch + rp + sh[0], p.yaw + ry + sh[1], sh[2], 'YXZ');
+    this.camera.rotation.set(p.pitch + rp + sh[0], p.yaw + ry + sh[1], sh[2] + p.leanRoll(), 'YXZ');
     const targetFov = THREE.MathUtils.lerp(this.baseFovV, this.weapons.adsFovV(), this.weapons.adsT);
     if (Math.abs(this.camera.fov - targetFov) > 0.01) { this.camera.fov = targetFov; this.camera.updateProjectionMatrix(); }
     this.flashlight.intensity = p.flashlight ? 30 : 0;

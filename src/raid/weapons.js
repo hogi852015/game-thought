@@ -18,6 +18,7 @@ export class WeaponHandler {
     this.nextShot = 0; this.shotIndex = 0; this.lastShot = -10; this.triggerLatched = false;
     this.recoilP = 0; this.recoilY = 0; this.kick = 0;
     this.shellPref = null;
+    this.shoulder = 1; // 1 오른쪽 어깨, -1 왼쪽 어깨(좌수)
     this.buildViewmodel();
   }
   get inst() { return this.raid.loadout.equip[this.slot]; }
@@ -67,6 +68,7 @@ export class WeaponHandler {
       else if (input.wasPressed('KeyV')) this.magCheck();
       else if (input.wasPressed('KeyB')) this.chamberCheck();
       else if (input.wasPressed('KeyX') && d && !d.magItem) this.cycleShellPref();
+      else if (input.wasPressed('KeyZ')) this.switchShoulder();
     }
     // 사격
     const trig = !uiOpen && input.isDown('Mouse0');
@@ -286,6 +288,17 @@ export class WeaponHandler {
     if (byFire) this.raid.hud.note('삽탄 멈춤');
   }
 
+  /** Z: 총을 반대쪽 어깨로 옮긴다(좌수 전환). 왼쪽 엄폐물에서 몸을 덜 내밀고 쏠 때 */
+  switchShoulder() {
+    playUI('click');
+    let flipped = false;
+    this.busy = {
+      kind: 'shoulder', t: 0, dur: BAL.aim.shoulderSwapSeconds,
+      flip: () => { if (!flipped) { flipped = true; this.shoulder = -this.shoulder; } },
+      done: () => { if (!flipped) this.shoulder = -this.shoulder; this.raid.hud.note(this.shoulder < 0 ? '왼쪽 어깨(좌수)' : '오른쪽 어깨(우수)', 1.5); },
+    };
+  }
+
   // ---------- 1인칭 모델 ----------
   buildViewmodel() {
     this.vm = new THREE.Group();
@@ -365,10 +378,15 @@ export class WeaponHandler {
       else if (b.kind === 'chambercheck') { rotZ -= arc * 0.7; pos.x -= arc * 0.04; pos.z += arc * 0.05; }
       else if (b.kind === 'pump') { pos.z += arc * 0.035; }
       else if (b.kind === 'tubeLoad') { rotZ += 0.7; rotX += 0.3; pos.y -= 0.05; }
+      else if (b.kind === 'shoulder') { lower = arc * 0.45; if (f >= 0.5) b.flip(); }
     } else if (this.magMesh) { this.magMesh.position.copy(this.magRest); }
     if (this.loading) lower = 1;
     this.lower = (this.lower ?? 0) + (lower - (this.lower ?? 0)) * Math.min(1, dt * 10);
     pos.y -= this.lower * 0.5; pos.x += this.lower * 0.08; rotX -= this.lower * 0.9;
+    // 좌수: 총 모델을 좌우로 뒤집고 위치·기울기도 거울처럼
+    const sh = this.shoulder;
+    pos.x *= sh; rotZ *= sh;
+    this.gunPivot.scale.x = sh;
     // 마우스 흔들림
     this.swayX = (this.swayX || 0) * 0.85 + input.mouseDX * 0.00004; this.swayY = (this.swayY || 0) * 0.85 + input.mouseDY * 0.00004;
     pos.x -= this.swayX; pos.y += this.swayY;
@@ -379,8 +397,8 @@ export class WeaponHandler {
     this.handMag.visible = !!L;
     if (L) {
       const f = L.t / L.per;
-      this.handMag.position.set(-0.05 + Math.sin(t * 1.3) * 0.003, -0.1, -0.3);
-      this.handMag.rotation.set(0.6, 0.3, 0.2);
+      this.handMag.position.set((-0.05 + Math.sin(t * 1.3) * 0.003) * sh, -0.1, -0.3);
+      this.handMag.rotation.set(0.6, 0.3 * sh, 0.2 * sh);
       const push = Math.sin(f * Math.PI);
       this.round.position.set(0, 0.07 + (L.unload ? push : 1 - push) * 0.03, 0.005);
       this.thumb.position.set(0, 0.09 + (1 - push) * 0.02, 0.02);

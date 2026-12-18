@@ -25,6 +25,7 @@ export class Enemy {
   constructor(raid, spec, idx) {
     this.raid = raid; this.idx = idx;
     this.factionId = spec.faction;
+    this.squad = spec.squad ?? `solo${idx}`;
     this.f = ENEMIES.factions[spec.faction];
     this.home = [spec.pos[0], spec.pos[1]];
     this.patrolRadius = spec.patrolRadius ?? 12;
@@ -108,6 +109,8 @@ export class Enemy {
   sense(dt) {
     const raid = this.raid, pl = raid.player;
     if (pl.body.dead) { this.canSee = false; return; }
+    // 두 번째 캐릭터(밴딧 차림)는 밴딧이 적으로 보지 않는다
+    if (raid.ignoresPlayer(this)) { this.canSee = false; this.aware = Math.max(0, this.aware - dt * AI.detectDecayPerSecond); return; }
     const pe = pl.eye(), me = this.eye();
     const dx = pe[0] - me[0], dz = pe[2] - me[2];
     const d = Math.hypot(dx, dz);

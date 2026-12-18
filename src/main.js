@@ -12,6 +12,7 @@ import { Hud } from './ui/hud.js';
 import { InventoryUI } from './ui/inventoryUI.js';
 import { Hideout } from './ui/hideout.js';
 import { Raid } from './raid/raid.js';
+import { scavKit, scavState, scavCooldownLeft, startScavCooldown, moveLoadoutToStash, healthAfterDeath } from './sim/scav.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -54,12 +55,22 @@ app.onSpecialDrop = (kind, inst, src) => { if (kind === 'sell') app.hideout.sell
 app.onInventoryChanged = () => { if (!app.raid) saveProfile(app.profile); };
 
 // ---------- 레이드 시작/끝 ----------
-app.startRaid = () => {
+/** scav = 두 번째 캐릭터로 출격 */
+app.startRaid = (scav = false) => {
+  if (scav && scavCooldownLeft(app.profile) > 0) { app.toast('두 번째 캐릭터는 아직 쉬는 중이다'); return; }
   initAudio(); setMasterVolume(settings.volume);
   app.hideout.hide();
-  app.raidStartValue = loadoutValue();
+  let loadout = null;
+  if (scav) {
+    const s = scavState(app.profile);
+    loadout = scavKit(app.profile);
+    s.kit = null; s.runs = (s.runs || 0) + 1;
+    startScavCooldown(app.profile); // 창을 닫아 버려도 쿨타임은 돈다. 끝나면 끝난 시각부터 다시 잰다
+    saveProfile(app.profile);
+  }
+  app.raidStartValue = loadoutValue(loadout || app.profile.loadout);
   app.profile.stats.raids++;
-  app.raid = new Raid(app, app.profile);
+  app.raid = new Raid(app, app.profile, { scav, loadout });
   app.ui.mode = 'raid'; app.ui.root = $('inv');
   app.paused = false;
   $('pause').style.display = 'none';
@@ -67,8 +78,7 @@ app.startRaid = () => {
   $('click-to-play').style.display = 'block';
 };
 
-function loadoutValue() {
-  const lo = app.profile.loadout;
+function loadoutValue(lo) {
   let v = 0;
   for (const s of EQUIP_SLOTS) if (lo.equip[s]) v += itemValue(lo.equip[s]);
   for (const g of [...lo.pockets, lo.secure]) for (const o of g.items) v += itemValue(o);
@@ -83,6 +93,27 @@ app.onRaidEnd = (res) => {
   renderer.domElement.style.filter = '';
   const lines = [];
   let title;
+  if (res.scav) {
+    // 두 번째 캐릭터: 본 캐릭터의 체력·피폭·장비는 건드리지 않는다
+    const lo = raid.loadout;
+    let endValue = 0;
+    if (res.result === 'extracted') {
+      title = '두 번째 캐릭터 탈출 성공';
+      lines.push(`${res.detail}(으)로 빠져나왔다. 가지고 나온 것은 모두 창고로 옮겼다.`);
+      endValue = loadoutValue(lo);
+      const lost = moveLoadoutToStash(lo, p.stash);
+      if (lost) lines.push(`창고에 자리가 없어 ${lost}개는 버렸다.`);
+    } else {
+      title = res.result === 'dead' ? '두 번째 캐릭터 사망' : '두 번째 캐릭터 실종';
+      lines.push(res.result === 'dead' ? `사인: ${res.detail}` : '시간 안에 빠져나오지 못했다.');
+      lines.push('가진 것을 모두 잃었다. 본 캐릭터의 장비와 몸은 그대로다.');
+    }
+    startScavCooldown(p);
+    lines.push(`처치 ${res.kills} · 레이드 시간 ${fmt(res.time)} · 피폭 ${Math.round(res.dose)}`);
+    lines.push(`가지고 나온 가치 ₽${Math.round(endValue).toLocaleString()} (받아 간 장비 ₽${Math.round(app.raidStartValue).toLocaleString()})`);
+    lines.push(`다음 출격까지 ${BAL.scav.cooldownMinutes}분 쉬어야 한다. 퀘스트 목표에는 들어가지 않는다.`);
+    return finishRaidEnd(res, title, lines);
+  }
   if (res.result === 'extracted') {
     title = '탈출 성공';
     p.stats.extracted++;
@@ -95,17 +126,23 @@ app.onRaidEnd = (res) => {
     p.stats.died++;
     lines.push(res.result === 'dead' ? `사인: ${res.detail}` : '30분 안에 빠져나오지 못했다.');
     lines.push('들고 간 장비를 모두 잃었다. 보안 컨테이너만 남았다.');
+    lines.push(`겨우 실려 돌아왔다. 모든 부위가 ${Math.round(BAL.death.hpFrac * 100)}%만 남았다. 의사 레나에게 돈을 내고 치료받을 수 있다(치료 탭).`);
     const secure = p.loadout.secure;
     p.loadout = newLoadout(p.secureTier);
     p.loadout.secure = secure;
-    p.health = null;
+    p.health = healthAfterDeath(res.body);
   }
-  const endValue = res.result === 'extracted' ? loadoutValue() : itemValueOfGrid(p.loadout.secure);
+  const endValue = res.result === 'extracted' ? loadoutValue(p.loadout) : itemValueOfGrid(p.loadout.secure);
   p.dose = Math.max(0, res.dose - BAL.radiation.betweenRaidDecay);
   lines.push(`처치 ${res.kills} · 레이드 시간 ${fmt(res.time)} · 누적 피폭 ${Math.round(res.dose)}`);
   lines.push(`가지고 나온 가치 ₽${Math.round(endValue).toLocaleString()} (들고 간 가치 ₽${Math.round(app.raidStartValue).toLocaleString()})`);
   if (res.events.includes('generator_on')) lines.push('발전기를 돌렸다.');
   if (res.events.includes('bridge_down')) lines.push('아치교를 내렸다.');
+  finishRaidEnd(res, title, lines);
+};
+function finishRaidEnd(res, title, lines) {
+  $('click-to-play').style.display = 'none';
+  const p = app.profile, raid = app.raid;
   saveProfile(p);
   raid.dispose();
   app.raid = null;
@@ -114,7 +151,7 @@ app.onRaidEnd = (res) => {
   r.innerHTML = `<div class="res-box ${res.result}"><h1>${title}</h1>${lines.map((l) => `<p>${l}</p>`).join('')}<button id="res-ok">은신처로</button></div>`;
   r.style.display = 'flex';
   $('res-ok').onclick = () => { r.style.display = 'none'; app.hideout.tab = 'stash'; app.hideout.show(); };
-};
+}
 const itemValueOfGrid = (g) => g.items.reduce((s, o) => s + itemValue(o), 0);
 const fmt = (t) => `${Math.floor(t / 60)}분 ${Math.floor(t % 60)}초`;
 

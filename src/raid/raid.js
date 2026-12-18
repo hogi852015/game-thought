@@ -14,19 +14,25 @@ import { Effects } from './effects.js';
 import { resolveHit, armorForPart } from '../sim/combat.js';
 import { rollLoot } from '../sim/loot.js';
 import { makeGrid, autoInsert, carryGrids, consumeItem, countItem, newLoadout } from '../sim/inventory.js';
-import { notifyQuests } from '../sim/quests.js';
+import { notifyQuests, activeVisitSpots } from '../sim/quests.js';
 import { setListener, playHit, playUI, playStep, startLoop, loopGainFor, updateGeiger, playWhiz } from '../core/audio.js';
 import { rand, chance, pickWeighted } from '../core/rng.js';
 
 const deg = THREE.MathUtils.degToRad;
 
 export class Raid {
-  constructor(app, profile, mapId = 'riverside') {
+  /** opts.scav = 두 번째 캐릭터로 출격(opts.loadout 은 그 캐릭터의 장비) */
+  constructor(app, profile, { mapId = 'riverside', scav = false, loadout = null } = {}) {
     this.app = app; this.profile = profile; this.settings = app.settings;
     this.hud = app.hud; this.ui = app.ui;
     this.map = MAPS[mapId];
-    this.loadout = profile.loadout;
-    this.time = 0; this.timeLeft = BAL.raid.seconds;
+    this.scav = scav;
+    this.loadout = loadout || profile.loadout;
+    // 두 번째 캐릭터는 레이드가 시작되고 10분쯤 지나서 들어간다
+    this.joinedAt = scav ? BAL.scav.joinSeconds : 0;
+    this.time = 0; this.timeLeft = BAL.raid.seconds - this.joinedAt;
+    this.hostileSquads = new Set(); // 두 번째 캐릭터가 건드린 밴딧 분대
+    this.spotT = {}; this.spotsDone = new Set();
     this.power = false; this.bridge = 'up'; this.bridgeT = 0;
     this.ended = false; this.kills = 0; this.events = [];
     this.startValue = 0;
@@ -55,9 +61,11 @@ export class Raid {
       return { kind: 'container', type: c.type, name: LOOT[c.type].name, pos: [c.pos[0], y + h / 2, c.pos[2]], grid: rollLoot(c.type), searched: false, search: LOOT[c.type].search, mesh: this.world.containerMeshes[i] };
     });
     this.groundPiles = [];
+    if (scav) this.lootEarlier();
 
     const spawn = this.map.playerSpawns[Math.floor(Math.random() * this.map.playerSpawns.length)];
-    this.player = new Player(this, spawn, profile);
+    // 두 번째 캐릭터는 본 캐릭터와 체력·피폭을 따로 쓴다(매번 멀쩡한 몸으로 시작)
+    this.player = new Player(this, spawn, scav ? { health: null, dose: 0 } : profile);
     this.effects = new Effects(this);
     this.weapons = new WeaponHandler(this);
     this.enemies = this.map.enemies.map((s, i) => new Enemy(this, s, i));
@@ -65,7 +73,7 @@ export class Raid {
     this.monsters = [new Monster(this, this.map.monster.home)];
     if (chance(ENEMIES.monster.spawnChanceRoaming)) {
       const opts = this.map.monster.roamingSpawns.filter((p) => Math.hypot(p[0] - spawn.pos[0], p[1] - spawn.pos[1]) > 120);
-      if (opts.length) this.monsters.push(new Monster(this, opts[Math.floor(Math.random() * opts.length)], { dormantFor: rand(300, 1100) }));
+      if (opts.length) this.monsters.push(new Monster(this, opts[Math.floor(Math.random() * opts.length)], { dormantFor: Math.max(30, rand(300, 1100) - this.joinedAt) }));
     }
     this.interactables = this.map.interactables;
     // 은신처에서 직접 채워 온 탄창은 탄 수를 안다
@@ -79,6 +87,36 @@ export class Raid {
     this.ambientK = 1;
     this.focus = null;
     this.hud.startRaid(this);
+    if (scav) this.hud.bigNote(`두 번째 캐릭터 — 레이드가 시작되고 ${Math.round(this.joinedAt / 60)}분이 지났다`);
+  }
+
+  /** 늦게 들어가면 다른 누군가가 이미 상자 몇 개를 털어 갔다 */
+  lootEarlier() {
+    for (const l of this.lootables) {
+      if (!chance(BAL.scav.lootedContainerFrac)) continue;
+      l.searched = true;
+      // 값나가는 것부터 가져갔다
+      const items = [...l.grid.items].sort((a, b) => (ITEMS[b.id].price || 0) - (ITEMS[a.id].price || 0));
+      const take = Math.ceil(items.length * 0.7);
+      l.grid.items = items.slice(take);
+    }
+  }
+  /** 이 적이 플레이어를 못 본 척하나: 두 번째 캐릭터에게 밴딧은 먼저 쏘지 않는다(그 분대를 쏘기 전까지) */
+  ignoresPlayer(e) {
+    return this.scav && e.factionId === 'bandit' && !this.hostileSquads.has(e.squad);
+  }
+  makeSquadHostile(e) {
+    if (!this.scav || e.factionId !== 'bandit' || this.hostileSquads.has(e.squad)) return;
+    this.hostileSquads.add(e.squad);
+    const p = this.player.pos;
+    for (const m of this.enemies) {
+      if (m === e || m.dead || m.factionId !== 'bandit' || m.squad !== e.squad) continue;
+      m.lastKnown = [p[0], p[1], p[2]];
+      m.heardAt = [p[0], p[1], p[2]]; m.heardTime = this.time;
+      m.aware = Math.max(m.aware, 0.9);
+      if (m.state !== 'combat') m.queued = 'suspicious';
+    }
+    this.hud.note('밴딧 분대가 너를 적으로 본다', 5);
   }
 
   updateFov() {
@@ -102,6 +140,7 @@ export class Raid {
   emitSound(pos, radius, kind, source) {
     for (const e of this.enemies) {
       if (e.dead || e === source) continue;
+      if (source === 'player' && kind !== 'gunshot' && this.ignoresPlayer(e)) continue; // 같은 밴딧 차림의 발소리는 신경 안 쓴다
       const d = Math.hypot(e.pos[0] - pos[0], e.pos[2] - pos[2]);
       if (kind === 'ally' && source && source.factionId) {
         if (e.factionId === source.factionId && d < radius && source.lastKnown) e.hear(source.lastKnown, 'ally', radius);
@@ -182,6 +221,7 @@ export class Raid {
     if (r.bleed) e.body.addBleed(part);
     playHit(r.blocked ? (part === 'head' ? 'helmet' : 'armor') : part === 'head' ? 'head' : 'flesh', point);
     this.effects.impact(point, [0, 0.4, 0], r.blocked ? 'metal' : 'blood');
+    this.makeSquadHostile(e);
     e.onHit(this.player.pos, part);
     if (e.body.dead && !e.dead) e.die('총상');
   }
@@ -235,6 +275,30 @@ export class Raid {
   onEnemyKilled(e, cause) {
     this.kills++;
     this.profile.stats.kills++;
+    // 플레이어가 죽인 것만 (수류탄은 적만 던진다). 두 번째 캐릭터는 퀘스트 목표에 안 들어간다
+    const faction = e instanceof Monster ? 'monster' : e.factionId;
+    this.questNotes(this.questNotify('kill', faction));
+  }
+  /** 두 번째 캐릭터로 나간 판은 퀘스트 진행에 안 들어간다 */
+  questNotify(kind, key) { return this.scav ? [] : notifyQuests(this.profile, kind, key); }
+  /** 퀘스트 장소 목표: 반경 안에 정해진 시간 머무르면 달성 */
+  updateQuestSpots(dt) {
+    if (this.scav) return;
+    const want = activeVisitSpots(this.profile);
+    if (!want.size) return;
+    const p = this.player.pos;
+    for (const sp of this.map.questSpots || []) {
+      if (!want.has(sp.id) || this.spotsDone.has(sp.id)) continue;
+      const inside = Math.hypot(p[0] - sp.pos[0], p[2] - sp.pos[1]) < sp.radius;
+      if (!inside) { if (this.spotT[sp.id]) this.hud.note(`${sp.name}: 측정이 끊겼다`); this.spotT[sp.id] = 0; continue; }
+      if (!this.spotT[sp.id]) { this.hud.note(`${sp.action}... (${sp.seconds}초 머무르기)`, sp.seconds); playUI('beep'); }
+      this.spotT[sp.id] = (this.spotT[sp.id] || 0) + dt;
+      if (this.spotT[sp.id] >= sp.seconds) {
+        this.spotsDone.add(sp.id);
+        playUI('beep');
+        this.questNotes(this.questNotify('visit', sp.id));
+      }
+    }
   }
   onPlayerDeath(cause) { if (!this.ended) this.endRaid('dead', cause); }
 
@@ -323,7 +387,7 @@ export class Raid {
     this.world.lights.forEach((l, i) => { l.delay = 0.6 + i * 0.35; });
     this.hud.bigNote('발전기 가동 — 발전소에 전기가 들어왔다');
     this.events.push('generator_on');
-    this.questNotes(notifyQuests(this.profile, 'event', 'generator_on'));
+    this.questNotes(this.questNotify('event', 'generator_on'));
     this.ui.refresh();
   }
   startBridge() {
@@ -364,6 +428,7 @@ export class Raid {
     this.updateFocus();
     this.updateMapState(dt);
     this.updateExtract(dt);
+    this.updateQuestSpots(dt);
     if (this.timeLeft <= 0) this.endRaid('mia', '시간 초과');
 
     // 카메라
@@ -417,7 +482,7 @@ export class Raid {
         playUI('clank', c); this.effects.shake(0.4);
         this.hud.bigNote('아치교가 내려왔다 — 강 건너로 갈 수 있다');
         this.events.push('bridge_down');
-        this.questNotes(notifyQuests(this.profile, 'event', 'bridge_down'));
+        this.questNotes(this.questNotify('event', 'bridge_down'));
       }
     }
   }
@@ -442,7 +507,7 @@ export class Raid {
     for (const x of this.extractLoops) x.loop?.stop();
     const p = this.player;
     this.weapons.stopLoading?.(false);
-    this.app.onRaidEnd({ result, detail, kills: this.kills, time: this.time, dose: p.dose, body: p.body, events: this.events });
+    this.app.onRaidEnd({ scav: this.scav, result, detail, kills: this.kills, time: this.time, dose: p.dose, body: p.body, events: this.events });
   }
   dispose() {
     this.scene.traverse((o) => { o.geometry?.dispose?.(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.map?.dispose?.(); m.dispose?.(); }); });

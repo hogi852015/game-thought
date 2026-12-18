@@ -5,6 +5,7 @@ import { questState, acceptQuest, objectivesDone } from '../sim/quests.js';
 import { traderLevel, saveProfile } from '../core/profile.js';
 import { Body, PART_IDS } from '../sim/body.js';
 import { playUI } from '../core/audio.js';
+import { scavKit, scavCooldownLeft } from '../sim/scav.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const won = (n) => `₽${Math.round(n).toLocaleString()}`;
@@ -16,10 +17,11 @@ export class Hideout {
   }
   get p() { return this.app.profile; }
   show() { this.root.style.display = 'flex'; this.render(); }
-  hide() { this.root.style.display = 'none'; }
+  hide() { this.root.style.display = 'none'; clearInterval(this.timer); this.timer = null; }
   save() { saveProfile(this.p); }
 
   render() {
+    clearInterval(this.timer); this.timer = null;
     const r = this.root; r.innerHTML = '';
     const top = el('div', 'h-top');
     top.appendChild(el('div', 'h-title', '은신처 <small>봉쇄선 밖 폐주유소</small>'));
@@ -53,7 +55,7 @@ export class Hideout {
       return right;
     };
     this.app.ui.mountHideout(inv, { grid: stash, build });
-    body.appendChild(el('p', 'muted', '끌어서 옮기기(R 회전) · 더블클릭 빠른 이동 · 우클릭 메뉴. 탄을 탄창 위에 놓으면 채워진다. 레이드에서 죽으면 장비·주머니·조끼·배낭은 잃고 보안 컨테이너만 남는다.'));
+    body.appendChild(el('p', 'muted', '끌어서 옮기기(R 회전) · 더블클릭 빠른 이동 · 우클릭 메뉴. 탄을 탄창 위에 놓으면 채워진다. 레이드에서 죽으면 장비·주머니·조끼·배낭은 잃고 보안 컨테이너만 남는다. 몸은 모든 부위 30%로 돌아오니 치료 탭에서 의사에게 치료받는다.'));
   }
 
   // ---------- 상인 ----------
@@ -147,11 +149,26 @@ export class Hideout {
   // ---------- 퀘스트 ----------
   render_quests(body) {
     const wrap = el('div', 'quests'); body.appendChild(wrap);
+    wrap.appendChild(el('p', 'muted', '신뢰도는 퀘스트로만 오른다. 상인마다 퀘스트 5개가 이어지고, 다 끝내면 신뢰 레벨 3이 열린다. 두 번째 캐릭터로 한 일은 목표에 들어가지 않지만, 가져온 아이템은 넘길 수 있다.'));
+    let lastTrader = null;
     for (const q of QUESTS) {
       const st = questState(this.p, q);
       const t = TRADERS.traders[q.trader];
+      if (q.trader !== lastTrader) {
+        lastTrader = q.trader;
+        const chain = QUESTS.filter((x) => x.trader === q.trader);
+        const nDone = chain.filter((x) => questState(this.p, x) === 'done').length;
+        wrap.appendChild(el('h3', 'q-trader', `${t.name} <small>퀘스트 ${nDone}/${chain.length} · 신뢰 레벨 ${traderLevel(this.p, q.trader, TRADERS.levels)} · 신뢰도 ${(this.p.rep[q.trader] || 0).toFixed(2)}</small>`));
+      }
       const card = el('div', 'quest ' + st);
       card.appendChild(el('div', 'q-head', `<b>${q.name}</b> <small>${t.name}</small> <span class="q-st">${{ locked: '잠김', available: '받을 수 있음', active: '진행 중', done: '완료' }[st]}</span>`));
+      // 끝낸 퀘스트와 아직 잠긴 퀘스트는 한 줄로만
+      if (st === 'done') { wrap.appendChild(card); continue; }
+      if (st === 'locked') {
+        const need = q.requires.map((r) => QUESTS.find((x) => x.id === r)?.name).filter(Boolean).join(', ');
+        card.appendChild(el('p', 'muted', `‘${need}’을(를) 끝내면 열린다`));
+        wrap.appendChild(card); continue;
+      }
       card.appendChild(el('p', 'q-text', `“${q.text}”`));
       const obj = el('ul');
       q.objectives.forEach((o, i) => {
@@ -166,9 +183,9 @@ export class Hideout {
       card.appendChild(el('div', 'q-rew', `보상: ${won(rw.money)} · 신뢰도 +${rw.rep}${rw.items.length ? ' · ' + rw.items.map(([id, n]) => `${ITEMS[id].name}${n > 1 ? '×' + n : ''}`).join(', ') : ''}${rw.secureTier ? ' · 보안 컨테이너 2×3' : ''}`));
       if (st === 'available') { const b = el('button', null, '퀘스트 받기'); b.onclick = () => { acceptQuest(this.p, q.id); playUI('zip'); this.render(); }; card.appendChild(b); }
       if (st === 'active') {
-        const ho = q.objectives.find((o) => o.type === 'handover');
-        const can = objectivesDone(this.p, q) && (!ho || this.countEverywhere(ho.item) >= ho.count);
-        const b = el('button', null, ho ? `${ITEMS[ho.item].name} ${ho.count}개 넘기고 완료` : '완료 보고');
+        const hos = q.objectives.filter((o) => o.type === 'handover');
+        const can = objectivesDone(this.p, q) && hos.every((o) => this.countEverywhere(o.item) >= o.count);
+        const b = el('button', null, hos.length ? `${hos.map((o) => `${ITEMS[o.item].name} ${o.count}개`).join(', ')} 넘기고 완료` : '완료 보고');
         b.disabled = !can; b.onclick = () => this.completeQuest(q); card.appendChild(b);
       }
       wrap.appendChild(card);
@@ -177,10 +194,13 @@ export class Hideout {
   allGrids() { return [this.p.stash, ...carryGrids(this.p.loadout, { includeSecure: true })]; }
   countEverywhere(id) { let n = 0; for (const { inst } of findItems(this.allGrids(), (o) => o.id === id)) n += inst.count ?? 1; return n; }
   completeQuest(q) {
-    const ho = q.objectives.find((o) => o.type === 'handover');
-    if (ho) {
+    for (const ho of q.objectives.filter((o) => o.type === 'handover')) {
       let left = ho.count;
-      for (const { grid, inst } of findItems(this.allGrids(), (o) => o.id === ho.item)) { if (left <= 0) break; removeFrom(grid, inst); left--; }
+      for (const { grid, inst } of findItems(this.allGrids(), (o) => o.id === ho.item)) {
+        if (left <= 0) break;
+        const n = inst.count ?? 1;
+        if (n > left) { inst.count = n - left; left = 0; } else { removeFrom(grid, inst); left -= n; }
+      }
     }
     const rw = q.rewards;
     this.p.money += rw.money;
@@ -252,5 +272,32 @@ export class Hideout {
     const go = el('button', 'go', '출격');
     go.onclick = () => this.app.startRaid();
     wrap.appendChild(go);
+    wrap.appendChild(this.scavCard());
+  }
+
+  // ---------- 두 번째 캐릭터 ----------
+  scavCard() {
+    const S = BAL.scav;
+    const box = el('div', 'scav-card');
+    box.appendChild(el('h2', null, '두 번째 캐릭터 <small>밴딧 차림의 떠돌이</small>'));
+    box.appendChild(el('p', 'muted', `허름한 장비를 무작위로 받아 레이드가 시작되고 ${Math.round(S.joinSeconds / 60)}분쯤 지나서 들어간다. 밴딧은 먼저 쏘지 않는다(하나라도 쏘면 그 분대는 적이 된다). 청소부와 변이체는 언제나 적이다. 보안 컨테이너가 없고, 체력·피폭은 본 캐릭터와 따로다. 살아 나오면 가진 것이 모두 창고로 간다. 퀘스트 목표에는 들어가지 않지만 가져온 아이템은 넘길 수 있다. 다녀오면 실제 시간 ${S.cooldownMinutes}분을 쉬어야 한다.`));
+    const kit = scavKit(this.p);
+    const names = [];
+    for (const k of ['primary', 'secondary', 'backpack']) if (kit.equip[k]) names.push(ITEMS[kit.equip[k].id].name);
+    for (const g of [...kit.pockets, ...(kit.equip.backpack?.grids || [])]) for (const o of g.items) names.push(`${ITEMS[o.id].name}${o.count > 1 ? ` ×${o.count}` : ''}${o.rounds ? ` — ${o.rounds.length}발 들어 있음` : ''}`);
+    box.appendChild(el('p', null, `<b>이번에 받을 장비</b>: ${names.join(', ')}`));
+    const btn = el('button', 'go scav-go'); box.appendChild(btn);
+    const tick = () => {
+      const left = scavCooldownLeft(this.p);
+      if (left > 0) {
+        const m = Math.floor(left / 60000), sec = Math.floor((left % 60000) / 1000);
+        btn.textContent = `쉬는 중 ${m}:${String(sec).padStart(2, '0')}`;
+        btn.disabled = true;
+      } else { btn.textContent = '두 번째 캐릭터로 출격'; btn.disabled = false; }
+    };
+    tick();
+    this.timer = setInterval(tick, 1000);
+    btn.onclick = () => { if (scavCooldownLeft(this.p) <= 0) this.app.startRaid(true); };
+    return box;
   }
 }

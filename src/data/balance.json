@@ -225,6 +225,22 @@
   "quickDropReloadMul": 0.65,
   "loadMoveMul": 0.5
  },
+ "death": {
+  "_doc": "죽거나 실종되면 본 캐릭터는 모든 부위가 최대 체력의 hpFrac 로 돌아온다(파괴된 팔·다리는 1). 공짜 회복은 없고 의사에게 돈을 내고 치료한다",
+  "hpFrac": 0.3
+ },
+ "scav": {
+  "_doc": "두 번째 캐릭터. cooldownMinutes = 다녀온 뒤 다시 나갈 때까지 실제 시간(분). joinSeconds = 레이드가 시작되고 이만큼 지난 뒤 들어간다. lootedContainerFrac = 그때쯤 이미 털린 상자 비율",
+  "cooldownMinutes": 15,
+  "joinSeconds": 600,
+  "lootedContainerFrac": 0.35,
+  "kits": [
+   { "weight": 6, "weapon": "pistol_pm9", "mags": [1, 2], "ammo": "ammo_9_fmj" },
+   { "weight": 4, "weapon": "shotgun_p12", "shells": [6, 14], "ammo": "ammo_12_buck" }
+  ],
+  "backpack": "bp_small",
+  "extras": [["bandage", 0.6], ["canned_food", 0.4], ["water", 0.3], ["painkiller", 0.2]]
+ },
  "aim": {
   "_doc": "플레이어 사격 퍼짐 규칙. 정조준이면 연사 누적 퍼짐은 0, 이동 퍼짐은 adsMoveSpreadCut 비율만큼 줄인다. centerBias(0~1)가 클수록 탄이 조준점 가운데로 몰린다. hipMoveSpreadMul = 지향사격 중 이동 퍼짐에 곱하는 배율",
   "adsMoveSpreadCut": 0.75,

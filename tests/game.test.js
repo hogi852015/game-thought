@@ -203,3 +203,88 @@ test('맵: 언덕·엄폐물이 길을 막지 않고 시야를 줄인다', async
   const col = new CollisionWorld(allBoxes(map, t), map.bounds, t);
   assert.equal(col.lineClear([-110, 1.6, -150], [0, 1.6, -100]), false);
 });
+
+// ---------- 연결 퀘스트 · 사망 체력 · 두 번째 캐릭터 ----------
+import { QUESTS, TRADERS, ITEMS, BAL } from '../src/core/data.js';
+import { notifyQuests, acceptQuest, questState, activeVisitSpots } from '../src/sim/quests.js';
+import { traderLevel } from '../src/core/profile.js';
+import { rollScavKit, healthAfterDeath, moveLoadoutToStash, scavCooldownLeft, startScavCooldown } from '../src/sim/scav.js';
+
+test('상인마다 퀘스트 5개가 한 줄로 이어지고, 다 끝내야 신뢰 레벨 3', () => {
+  for (const tid of Object.keys(TRADERS.traders)) {
+    const chain = QUESTS.filter((q) => q.trader === tid);
+    assert.equal(chain.length, 5, tid);
+    chain.forEach((q, i) => assert.deepEqual(q.requires, i ? [chain[i - 1].id] : [], q.id));
+    const profile = { rep: {}, quests: {} };
+    chain.forEach((q, i) => {
+      profile.rep[tid] = (profile.rep[tid] || 0) + q.rewards.rep;
+      const lv = traderLevel(profile, tid, TRADERS.levels);
+      assert.equal(lv, i === 4 ? 3 : 2, `${q.id} 뒤 레벨 ${lv}`);
+    });
+  }
+});
+
+test('퀘스트 데이터: 아이템·장소·팩션이 실제로 있다', () => {
+  const spots = new Set(MAPS.riverside.questSpots.map((s) => s.id));
+  for (const q of QUESTS) for (const o of q.objectives) {
+    if (o.type === 'handover') assert.ok(ITEMS[o.item], `${q.id} ${o.item}`);
+    if (o.type === 'visit') assert.ok(spots.has(o.spot), `${q.id} ${o.spot}`);
+    if (o.type === 'kill') assert.ok(['bandit', 'cleaner', 'monster'].includes(o.faction), q.id);
+  }
+});
+
+test('처치·장소 목표는 맞는 팩션·장소에서만 오른다', () => {
+  const p = { quests: { q_first_raid: { status: 'done' } } };
+  acceptQuest(p, 'q_n_bandits');
+  notifyQuests(p, 'kill', 'cleaner');
+  assert.equal(p.quests.q_n_bandits.progress[0], 0);
+  notifyQuests(p, 'kill', 'bandit');
+  assert.equal(p.quests.q_n_bandits.progress[0], 1);
+  p.quests.q_doctor_meds = { status: 'done' };
+  assert.equal(questState(p, QUESTS.find((q) => q.id === 'q_d_ford')), 'available');
+  acceptQuest(p, 'q_d_ford');
+  assert.ok(activeVisitSpots(p).has('ford_geiger'));
+  notifyQuests(p, 'visit', 'lab');
+  assert.equal(p.quests.q_d_ford.progress[0], 0);
+  notifyQuests(p, 'visit', 'ford_geiger');
+  assert.equal(p.quests.q_d_ford.progress[0], 1);
+  assert.ok(!activeVisitSpots(p).has('ford_geiger'));
+});
+
+test('죽으면 모든 부위 30%, 파괴된 팔다리는 1', () => {
+  const b = new Body();
+  b.applyDamage('armL', 999); b.applyDamage('thorax', 999);
+  const h = healthAfterDeath(b);
+  assert.equal(h.hp.armL, 1);
+  assert.equal(h.hp.thorax, Math.round(85 * BAL.death.hpFrac));
+  assert.equal(h.hp.head, Math.round(35 * BAL.death.hpFrac));
+});
+
+test('두 번째 캐릭터 장비: 권총 또는 샷건, 방어구 없음, 소형 배낭, 보안 컨테이너 없음', () => {
+  for (let i = 0; i < 200; i++) {
+    const lo = rollScavKit();
+    const gun = lo.equip.primary || lo.equip.secondary;
+    assert.ok(['pistol_pm9', 'shotgun_p12'].includes(gun.id));
+    assert.ok(!lo.equip.armor && !lo.equip.helmet && !lo.equip.rig);
+    assert.equal(lo.equip.backpack.id, 'bp_small');
+    assert.ok(lo.noSecure && lo.secure.w === 0);
+    if (gun.id === 'pistol_pm9') {
+      const spare = lo.pockets.flatMap((g) => g.items).filter((o) => o.id === 'mag_pm9').length;
+      assert.ok(gun.mag && spare <= 1, '탄창 1~2개');
+    } else assert.ok(gun.chamber);
+  }
+});
+
+test('두 번째 캐릭터 쿨타임 15분, 살아 나오면 가진 것 전부 창고로', () => {
+  const p = {};
+  assert.equal(scavCooldownLeft(p, 1000), 0);
+  startScavCooldown(p, 1000);
+  assert.equal(scavCooldownLeft(p, 1000), 15 * 60 * 1000);
+  assert.equal(scavCooldownLeft(p, 1000 + 15 * 60 * 1000), 0);
+  const lo = rollScavKit();
+  autoInsert(lo.equip.backpack.grids, newItem('gpu'));
+  const stash = makeGrid(10, 40);
+  assert.equal(moveLoadoutToStash(lo, stash), 0);
+  const ids = stash.items.map((o) => o.id);
+  assert.ok(ids.includes('gpu') && ids.includes('bp_small'));
+});

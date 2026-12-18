@@ -1,5 +1,5 @@
 {
- "_doc": "강변 화력발전소 맵. 좌표: x=동쪽, z=남쪽, y=위 (미터). 건물은 외벽+문 틈으로 자동 생성. requires 는 맵 상태 조건(power, bridge). extracts[].marker = 탈출구를 알려 주는 사물(트럭·터널·엘리베이터·보트), opening = 외곽 담장에 내는 틈 [변, 시작, 끝](보이지 않는 벽만 남아 바깥 길이 보인다)",
+ "_doc": "강변 화력발전소 맵. 좌표: x=동쪽, z=남쪽, y=위 (미터). 건물은 외벽+문 틈으로 자동 생성. requires 는 맵 상태 조건(power, bridge). extracts[].marker = 탈출구를 알려 주는 사물(트럭·터널·엘리베이터·보트), opening = 외곽 담장에 내는 틈 [변, 시작, 끝](보이지 않는 벽만 남아 바깥 길이 보인다). enemies[].squad = 같은 분대 번호(두 번째 캐릭터가 밴딧 하나를 쏘면 그 분대 전체가 적대). questSpots = 퀘스트 장소 목표(반경 안에 seconds초 머무르면 달성)",
  "id": "riverside",
  "name": "강변 화력발전소",
  "size": 500,
@@ -2258,6 +2258,7 @@
  "enemies": [
   {
    "faction": "bandit",
+   "squad": 0,
    "pos": [
     -180,
     -185
@@ -2266,6 +2267,7 @@
   },
   {
    "faction": "bandit",
+   "squad": 0,
    "pos": [
     -200,
     -182
@@ -2274,6 +2276,7 @@
   },
   {
    "faction": "bandit",
+   "squad": 0,
    "pos": [
     -155,
     -187
@@ -2282,6 +2285,7 @@
   },
   {
    "faction": "bandit",
+   "squad": 1,
    "pos": [
     -150,
     150
@@ -2290,6 +2294,7 @@
   },
   {
    "faction": "bandit",
+   "squad": 1,
    "pos": [
     -120,
     178
@@ -2298,6 +2303,7 @@
   },
   {
    "faction": "bandit",
+   "squad": 1,
    "pos": [
     -95,
     135
@@ -2306,6 +2312,7 @@
   },
   {
    "faction": "bandit",
+   "squad": 2,
    "pos": [
     40,
     140
@@ -2314,6 +2321,7 @@
   },
   {
    "faction": "bandit",
+   "squad": 2,
    "pos": [
     60,
     122
@@ -2322,6 +2330,7 @@
   },
   {
    "faction": "bandit",
+   "squad": 3,
    "pos": [
     -130,
     20
@@ -2330,6 +2339,7 @@
   },
   {
    "faction": "bandit",
+   "squad": 3,
    "pos": [
     -150,
     -10
@@ -2338,6 +2348,7 @@
   },
   {
    "faction": "cleaner",
+   "squad": 10,
    "pos": [
     178,
     0
@@ -2346,6 +2357,7 @@
   },
   {
    "faction": "cleaner",
+   "squad": 10,
    "pos": [
     181,
     -5
@@ -2354,6 +2366,7 @@
   },
   {
    "faction": "cleaner",
+   "squad": 11,
    "pos": [
     195,
     -28
@@ -2362,6 +2375,7 @@
   },
   {
    "faction": "cleaner",
+   "squad": 11,
    "pos": [
     222,
     -36
@@ -2370,6 +2384,7 @@
   },
   {
    "faction": "cleaner",
+   "squad": 11,
    "pos": [
     200,
     -55
@@ -2378,6 +2393,7 @@
   },
   {
    "faction": "cleaner",
+   "squad": 12,
    "pos": [
     205,
     88
@@ -2386,12 +2402,20 @@
   },
   {
    "faction": "cleaner",
+   "squad": 12,
    "pos": [
     225,
     108
    ],
    "patrolRadius": 10
   }
+ ],
+ "questSpots": [
+  { "id": "ford_geiger", "name": "오염된 여울", "pos": [140, -150], "radius": 10, "seconds": 6, "action": "가이거 계수기로 측정하는 중" },
+  { "id": "yard_warehouse", "name": "야적장 창고", "pos": [45, 140], "radius": 18, "seconds": 3, "action": "창고 안을 살펴보는 중" },
+  { "id": "cooling_tower", "name": "냉각탑 안쪽", "pos": [20, -140], "radius": 12, "seconds": 6, "action": "냉각탑 안의 방사선을 재는 중" },
+  { "id": "substation", "name": "변전소 관리실", "pos": [231, 109], "radius": 6, "seconds": 4, "action": "변전소 배전반을 확인하는 중" },
+  { "id": "lab", "name": "연구 시설", "pos": [208, -39], "radius": 16, "seconds": 4, "action": "연구 시설 내부를 기록하는 중" }
  ],
  "monster": {
   "home": [

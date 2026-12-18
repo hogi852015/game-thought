@@ -88,9 +88,10 @@ h3 { margin: 10px 0 6px; font-size: 13px; color: #c9b458; font-weight: 600; lett
 .good { display: flex; align-items: center; gap: 8px; padding: 4px 6px; background: rgba(255, 255, 255, 0.03); font-size: 13px; }
 .good.locked { opacity: 0.5; } .g-name { flex: 1; } .g-meta { color: #8f8b7c; font-size: 11px; width: 150px; } .good button { width: 96px; padding: 4px; }
 .tr-sell { flex: 1; } .sell-drop { border: 2px dashed #6b6a55; padding: 18px; text-align: center; color: #c9b458; margin-bottom: 6px; font-size: 13px; }
-.quests { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.quests { align-items: start; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
 .quest { border: 1px solid #44443a; padding: 12px; background: rgba(255, 255, 255, 0.02); }
-.quest.done { opacity: 0.6; } .quest.active { border-color: #c9b458; }
+.quests > p.muted, .q-trader { grid-column: 1 / -1; margin: 6px 0 0; } .q-trader small { color: #8f8b7c; font-weight: normal; margin-left: 8px; }
+.quest.done, .quest.locked { opacity: 0.6; padding: 8px 12px; } .quest.locked p { margin: 4px 0 0; font-size: 12px; } .quest.active { border-color: #c9b458; }
 .q-head small { color: #8f8b7c; } .q-st { float: right; font-size: 12px; color: #c9b458; }
 .q-text { font-style: italic; color: #b6b1a0; font-size: 13px; } .quest li { font-size: 13px; } .quest li.ok { color: #7fc36a; }
 .q-rew { font-size: 12px; color: #8f8b7c; margin: 6px 0; }
@@ -98,6 +99,8 @@ h3 { margin: 10px 0 6px; font-size: 13px; color: #c9b458; font-weight: 600; lett
 .deploy { max-width: 760px; } .map-card { border: 1px solid #55544a; padding: 4px 16px 10px; background: #1d1e19; }
 .warns { color: #e0a63a; margin: 10px 0; } .keys { font-size: 13px; color: #a7a292; line-height: 1.7; margin: 12px 0; }
 button.go { font-size: 18px; padding: 10px 40px; background: #4b5a2e; border-color: #8fa65a; }
+.scav-card { margin-top: 18px; border: 1px dashed #6b5a43; padding: 4px 16px 12px; background: #1f1b16; } .scav-card h2 small { font-size: 13px; color: #8f8b7c; font-weight: normal; } .scav-card p { font-size: 13px; }
+button.go.scav-go { background: #5a4a2e; border-color: #a6875a; } button.go:disabled { opacity: 0.55; cursor: default; }
 
 /* 오버레이 */
 #result, #pause, #intro { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.75); z-index: 40; }

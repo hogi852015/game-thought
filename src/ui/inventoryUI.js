@@ -25,7 +25,8 @@ export class InventoryUI {
     addEventListener('keydown', (e) => { if (this.drag && e.code === 'KeyR') { this.drag.rot = !this.drag.rot; this.updateGhost(); } });
     addEventListener('mousedown', (e) => { if (this.menu && !this.menu.contains(e.target)) this.closeMenu(); });
   }
-  get lo() { return this.app.profile.loadout; }
+  // 레이드 중에는 그 판의 캐릭터(두 번째 캐릭터일 수도 있다)의 장비
+  get lo() { return this.app.raid?.loadout || this.app.profile.loadout; }
   get raid() { return this.app.raid; }
   inRaid() { return this.mode === 'raid'; }
 
@@ -117,8 +118,11 @@ export class InventoryUI {
       inst.grids.forEach((g) => row.appendChild(this.gridEl(g, { owner: inst })));
       col.appendChild(row);
     }
-    col.appendChild(el('h3', 'secure-title', `보안 컨테이너 (${this.lo.secure.w}×${this.lo.secure.h}) — 죽어도 지켜진다`));
-    col.appendChild(this.gridEl(this.lo.secure, { owner: 'secure' }));
+    if (this.lo.noSecure) col.appendChild(el('h3', 'secure-title', '보안 컨테이너 없음 (두 번째 캐릭터)'));
+    else {
+      col.appendChild(el('h3', 'secure-title', `보안 컨테이너 (${this.lo.secure.w}×${this.lo.secure.h}) — 죽어도 지켜진다`));
+      col.appendChild(this.gridEl(this.lo.secure, { owner: 'secure' }));
+    }
     return col;
   }
   renderRight() {

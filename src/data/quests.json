@@ -1,5 +1,5 @@
 {
-  "_doc": "퀘스트. objectives.type: extract(살아서 탈출 n회), handover(아이템 n개 넘기기), event(레이드 중 사건 발생: generator_on, bridge_down)",
+  "_doc": "퀘스트. 상인마다 5개씩 이어지는 줄기(requires = 먼저 끝내야 하는 퀘스트). 신뢰도는 퀘스트로만 오른다: 한 상인의 5개를 다 끝내면 0.35를 넘어 신뢰 레벨 3이 열린다. objectives.type: extract(살아서 탈출 n회), handover(아이템 n개 넘기기), event(레이드 중 사건: generator_on, bridge_down), kill(faction 팩션 n명 처치: bandit, cleaner, monster), visit(map.questSpots 의 spot 에 들어가 정해진 시간 머무르기). 두 번째 캐릭터로 한 일은 목표에 들어가지 않는다(가져온 아이템은 넘길 수 있다)",
   "quests": [
     {
       "id": "q_first_raid", "trader": "neutral", "name": "첫 출격",
@@ -9,12 +9,76 @@
       "rewards": { "money": 20000, "rep": 0.15, "items": [["mag_pm9",1],["ammo_9_fmj",30],["bandage",2]] }
     },
     {
+      "id": "q_n_bandits", "trader": "neutral", "name": "길 청소",
+      "text": "주택가랑 야적장 쪽 밴딧 놈들이 내 손님들을 털고 다녀. 몇 놈만 치워 줘. 그러면 다른 놈들도 좀 얌전해지겠지.",
+      "requires": ["q_first_raid"],
+      "objectives": [ { "type": "kill", "faction": "bandit", "count": 5, "text": "밴딧 5명 처치하기" } ],
+      "rewards": { "money": 30000, "rep": 0.06, "items": [["ammo_9_fmj",60],["tourniquet",1]] }
+    },
+    {
+      "id": "q_n_gold", "trader": "neutral", "name": "금붙이",
+      "text": "피난 간 사람들이 두고 간 금붙이가 아직 집집마다 있을 거야. 두 개만 가져와. 값은 섭섭지 않게 쳐 주지.",
+      "requires": ["q_n_bandits"],
+      "objectives": [ { "type": "handover", "item": "gold_chain", "count": 2, "text": "금목걸이 2개 넘기기" } ],
+      "rewards": { "money": 45000, "rep": 0.06, "items": [["mag_ak30",1]] }
+    },
+    {
+      "id": "q_n_yard", "trader": "neutral", "name": "야적장 창고",
+      "text": "북쪽 야적장 창고에 예전 거래처 물건이 남았는지 보고 와. 직접 들어가 보고, 살아서 나와야 얘기가 되지.",
+      "requires": ["q_n_gold"],
+      "objectives": [
+        { "type": "visit", "spot": "yard_warehouse", "count": 1, "text": "야적장 창고 안 살펴보기" },
+        { "type": "extract", "count": 1, "text": "살아서 탈출하기" }
+      ],
+      "rewards": { "money": 50000, "rep": 0.06, "items": [["ammo_762_ps",60],["bp_large",1]] }
+    },
+    {
+      "id": "q_n_cleaners", "trader": "neutral", "name": "검은 옷의 손님들",
+      "text": "강 건너 청소부 놈들, 장비가 좋더군. 세 놈만 눕혀 봐. 그 정도 하는 사람이면 나도 좋은 물건을 꺼내 놓겠어.",
+      "requires": ["q_n_yard"],
+      "objectives": [ { "type": "kill", "faction": "cleaner", "count": 3, "text": "청소부 3명 처치하기" } ],
+      "rewards": { "money": 90000, "rep": 0.06, "items": [["ammo_762_bp",30],["helmet_c3",1]] }
+    },
+
+    {
       "id": "q_doctor_meds", "trader": "doctor", "name": "의무실 약품 회수",
       "text": "발전소 본관 의무실에 약품이 남아 있을 거예요. 의약품 상자 두 개만 가져와 주세요. 여기 환자들한텐 그게 전부예요.",
       "requires": [],
       "objectives": [ { "type": "handover", "item": "med_supplies", "count": 2, "text": "의약품 상자 2개 넘기기" } ],
       "rewards": { "money": 25000, "rep": 0.2, "items": [["medkit",2],["surgery_kit",1]] }
     },
+    {
+      "id": "q_d_ford", "trader": "doctor", "name": "여울의 수치",
+      "text": "강가 오염된 여울에서 환자들이 계속 들어와요. 거기 선량이 얼마나 되는지 알아야 해요. 여울 한가운데 근처에서 가이거 계수기로 재 주세요. 오래 있지는 말고요.",
+      "requires": ["q_doctor_meds"],
+      "objectives": [ { "type": "visit", "spot": "ford_geiger", "count": 1, "text": "오염된 여울에서 가이거 측정하기 (6초)" } ],
+      "rewards": { "money": 30000, "rep": 0.04, "items": [["antirad",2],["iodine",2]] }
+    },
+    {
+      "id": "q_d_tissue", "trader": "doctor", "name": "변이체 조직",
+      "text": "배수로에 사는 그것... 조직 샘플이 있으면 피폭 환자 치료법을 찾을 수 있을지도 몰라요. 위험한 부탁인 건 알아요.",
+      "requires": ["q_d_ford"],
+      "objectives": [ { "type": "handover", "item": "mutant_tissue", "count": 1, "text": "변이체 조직 1개 넘기기" } ],
+      "rewards": { "money": 60000, "rep": 0.04, "items": [["medkit",2],["tourniquet",2]] }
+    },
+    {
+      "id": "q_d_samples", "trader": "doctor", "name": "낙진 샘플",
+      "text": "낙진이 어디서 얼마나 쌓였는지 비교해 보고 싶어요. 오염 구역에서 낙진 샘플을 두 개 가져와 주세요.",
+      "requires": ["q_d_tissue"],
+      "objectives": [ { "type": "handover", "item": "fallout_sample", "count": 2, "text": "낙진 샘플 2개 넘기기" } ],
+      "rewards": { "money": 55000, "rep": 0.04, "items": [["antirad",2],["surgery_kit",1]] }
+    },
+    {
+      "id": "q_d_lab", "trader": "doctor", "name": "연구 시설의 기록",
+      "text": "강 건너 연구 시설에서 뭘 연구했는지 알아야 해요. 안에 들어가 직접 보고, 데이터 드라이브가 있으면 가져와 주세요.",
+      "requires": ["q_d_samples"],
+      "objectives": [
+        { "type": "visit", "spot": "lab", "count": 1, "text": "연구 시설 안 살펴보기" },
+        { "type": "handover", "item": "lab_drive", "count": 1, "text": "연구 데이터 드라이브 1개 넘기기" }
+      ],
+      "rewards": { "money": 100000, "rep": 0.04, "items": [["surgery_kit",1],["medkit",2]] }
+    },
+
     {
       "id": "q_tech_power", "trader": "technician", "name": "발전기 다시 돌리기",
       "text": "본관 발전기에 연료를 넣고 돌려. 그러면 다리 제어실에 불이 들어올 거다. 그 다음엔 아치교를 내려. 강 건너 놈들이 뭘 숨기고 있는지 보고 싶군.",
@@ -24,6 +88,40 @@
         { "type": "event", "event": "bridge_down", "count": 1, "text": "아치교 내리기" }
       ],
       "rewards": { "money": 40000, "rep": 0.2, "items": [["fuel_can",1],["filter",2]], "secureTier": "beta" }
+    },
+    {
+      "id": "q_t_parts", "trader": "technician", "name": "부품 조달",
+      "text": "제어실 배전반이 엉망이야. 퓨즈 세 개랑 구리 전선 두 묶음만 구해 와. 공구함이나 전자 장비 선반을 뒤져 봐.",
+      "requires": ["q_tech_power"],
+      "objectives": [
+        { "type": "handover", "item": "fuse", "count": 3, "text": "퓨즈 3개 넘기기" },
+        { "type": "handover", "item": "wires", "count": 2, "text": "구리 전선 2개 넘기기" }
+      ],
+      "rewards": { "money": 30000, "rep": 0.04, "items": [["fuel_can",1],["battery",1]] }
+    },
+    {
+      "id": "q_t_substation", "trader": "technician", "name": "변전소 점검",
+      "text": "강 건너 북쪽 변전소가 아직 살아 있는지 알고 싶다. 관리실 배전반을 확인하고 와. 청소부들이 지키고 있을 거야.",
+      "requires": ["q_t_parts"],
+      "objectives": [ { "type": "visit", "spot": "substation", "count": 1, "text": "변전소 관리실 배전반 확인하기" } ],
+      "rewards": { "money": 55000, "rep": 0.04, "items": [["gasmask",1],["filter",3]] }
+    },
+    {
+      "id": "q_t_tower", "trader": "technician", "name": "냉각탑 계측",
+      "text": "발전기를 다시 돌린 다음 냉각탑 안에 들어가서 방사선을 재 봐. 전기가 들어올 때 수치가 변하는지 봐야 해.",
+      "requires": ["q_t_substation"],
+      "objectives": [
+        { "type": "event", "event": "generator_on", "count": 1, "text": "본관 발전기 가동하기" },
+        { "type": "visit", "spot": "cooling_tower", "count": 1, "text": "냉각탑 안에서 방사선 재기 (6초)" }
+      ],
+      "rewards": { "money": 65000, "rep": 0.04, "items": [["hazmat",1]] }
+    },
+    {
+      "id": "q_t_gpu", "trader": "technician", "name": "제어 컴퓨터",
+      "text": "다리 제어 시스템을 제대로 고치려면 그래픽 카드가 하나 필요하다. 연구 시설이나 청소부 무기고 쪽에 있을 거야.",
+      "requires": ["q_t_tower"],
+      "objectives": [ { "type": "handover", "item": "gpu", "count": 1, "text": "그래픽 카드 1개 넘기기" } ],
+      "rewards": { "money": 120000, "rep": 0.04, "items": [["battery",1],["fuel_can",2]] }
     }
   ]
 }

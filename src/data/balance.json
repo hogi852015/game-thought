@@ -223,5 +223,9 @@
   "raiseSeconds": 0.6,
   "quickDropReloadMul": 0.65,
   "loadMoveMul": 0.5
+ },
+ "aim": {
+  "_doc": "정조준(ADS) 시 퍼짐 규칙. 정조준이면 연사 누적 퍼짐은 0, 이동 퍼짐은 이 비율만큼 줄인다",
+  "adsMoveSpreadCut": 0.75
  }
 }

@@ -121,7 +121,12 @@ export class WeaponHandler {
     // 확산
     const moving = Math.min(1, p.speedNow / BAL.player.walkSpeed);
     const sp = d.spread;
-    let spread = THREE.MathUtils.lerp(sp.hip, sp.ads, this.adsT) + sp.move * moving + Math.min(sp.max, sp.perShot * this.shotIndex);
+    // 정조준하면 운(무작위 퍼짐)이 아니라 실력(고정 반동 패턴 제어)으로 맞힌다:
+    // 연사 누적 퍼짐은 정조준 정도만큼 사라지고, 이동 퍼짐도 크게 줄어든다.
+    const hipOnly = 1 - this.adsT;
+    let spread = THREE.MathUtils.lerp(sp.hip, sp.ads, this.adsT)
+      + sp.move * moving * (1 - BAL.aim.adsMoveSpreadCut * this.adsT)
+      + Math.min(sp.max, sp.perShot * this.shotIndex) * hipOnly;
     if (!p.moveState.onGround) spread += 3;
     if (p.body.armFractured() && p.body.painkiller <= 0) spread *= 1.6;
     // 반동 (고정 패턴)

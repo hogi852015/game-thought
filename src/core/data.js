@@ -8,6 +8,7 @@ import enemiesJson from '../data/enemies.json' with { type: 'json' };
 import lootJson from '../data/loot_tables.json' with { type: 'json' };
 import tradersJson from '../data/traders.json' with { type: 'json' };
 import questsJson from '../data/quests.json' with { type: 'json' };
+import hideoutJson from '../data/hideout.json' with { type: 'json' };
 import mapRiverside from '../data/map_riverside.json' with { type: 'json' };
 
 export const ITEMS = Object.fromEntries(itemsJson.items.map((i) => [i.id, i]));
@@ -19,6 +20,7 @@ export const ENEMIES = enemiesJson;
 export const LOOT = lootJson.containers;
 export const TRADERS = tradersJson;
 export const QUESTS = questsJson.quests;
+export const HIDEOUT = hideoutJson;
 export const MAPS = { riverside: mapRiverside };
 
 export function item(id) {

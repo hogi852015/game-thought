@@ -1,6 +1,7 @@
 // 저장 데이터(브라우저 localStorage). 은신처 창고, 장비, 돈, 상인 신뢰도, 퀘스트, 피폭, 체력.
-import { BAL } from './data.js';
+import { BAL, ITEMS } from './data.js';
 import { makeGrid, newItem, newLoadout, autoInsert, place } from '../sim/inventory.js';
+import { hideoutState, migrateHideout, applyStashSize } from '../sim/hideout.js';
 
 const KEY = 'game-thought.profile.v1';
 
@@ -18,6 +19,7 @@ export function newProfile() {
     stats: { raids: 0, extracted: 0, died: 0, kills: 0 },
     seenIntro: false,
   };
+  hideoutState(p); // 은신처 시설(처음엔 계단·개찰구·매표소 창고·승강장 일부만)
   // 시작 장비: 권총(탄창 장전) + 샷건 + 조끼 + 소형 배낭 + 기본 의약품
   const lo = p.loadout;
   const pistol = newItem('pistol_pm9');
@@ -33,15 +35,23 @@ export function newProfile() {
   autoInsert(lo.pockets, newItem('bandage'));
   autoInsert(lo.pockets, newItem('bandage'));
   autoInsert(lo.pockets, newItem('splint'));
-  const stashItems = [['ammo_9_fmj', 50], ['ammo_12_buck', 20], ['mag_pm9', 1], ['iodine', 1], ['painkiller', 1], ['canned_food', 1]];
-  for (const [id, count] of stashItems) autoInsert([p.stash], newItem(id, { count }));
+  const stashItems = [['ammo_9_fmj', 50], ['ammo_12_buck', 20], ['mag_pm9', 1], ['iodine', 1], ['painkiller', 1], ['canned_food', 1], ['bolts', 3], ['wires', 2]];
+  for (const [id, count] of stashItems) {
+    if (ITEMS[id].stack) autoInsert([p.stash], newItem(id, { count }));
+    else for (let i = 0; i < count; i++) autoInsert([p.stash], newItem(id));
+  }
   return p;
 }
 
 export function loadProfile() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const p = JSON.parse(raw);
+      migrateHideout(p);
+      applyStashSize(p);
+      return p;
+    }
   } catch (e) { console.warn('저장 데이터를 읽지 못함', e); }
   return newProfile();
 }

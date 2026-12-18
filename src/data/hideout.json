@@ -1,0 +1,102 @@
+{
+  "_doc": "은신처(폐쇄된 지하철역). facilities = 시설. levels[0] 이 1레벨. cost.money(₽) + cost.items[[아이템, 개수]](창고에서만 센다) + requires[[시설, 레벨]]. needsPower = 이 시설의 기능이 발전기 전기를 써야 돌아간다. planned = 아직 못 짓는 다음 단계 시설. 좌표는 layout(미터, x=동, z=남, y=위). 2D 배치도와 3D 걷기가 같은 layout 을 쓴다",
+  "fuelItem": "fuel_can",
+  "facilities": {
+    "generator": {
+      "name": "발전기", "room": "substation", "place": "변전실",
+      "desc": "연료로 도는 디젤 발전기. 전기가 있어야 의무실·작업대 수리·사격장 조명이 돈다. 연료통은 실제 시간으로 닳는다(게임을 꺼 둬도).",
+      "levels": [
+        { "cost": { "money": 25000, "items": [["wires", 2], ["fuse", 1], ["bolts", 2]] }, "requires": [], "fuelHoursPerCan": 6, "tankCans": 1, "text": "변전실 문을 따고 낡은 발전기를 살린다. 연료통 1개 = 6시간, 연료통 1개까지 넣어 둔다" },
+        { "cost": { "money": 60000, "items": [["battery", 1], ["circuit", 1], ["wires", 3]] }, "requires": [], "fuelHoursPerCan": 9, "tankCans": 2, "text": "배전반 정비. 연료통 1개 = 9시간, 2개까지" },
+        { "cost": { "money": 120000, "items": [["circuit", 2], ["battery", 1], ["fuse", 2]] }, "requires": [["workbench", 2]], "fuelHoursPerCan": 12, "tankCans": 3, "text": "변압기 되감기. 연료통 1개 = 12시간, 3개까지" }
+      ]
+    },
+    "workbench": {
+      "name": "작업대", "room": "platform_west", "place": "승강장",
+      "desc": "승강장 벤치를 뜯어 만든 작업대. 은신처에서 총을 개조하려면 1레벨이 있어야 한다. 2레벨부터 방어구를 고치지만 고칠 때마다 최대 내구도가 줄어든다.",
+      "levels": [
+        { "cost": { "money": 15000, "items": [["bolts", 3]] }, "requires": [], "repairLoss": null, "text": "총기 개조(은신처에서 부품 달고 떼기)" },
+        { "cost": { "money": 45000, "items": [["bolts", 4], ["wires", 2]] }, "requires": [["generator", 1]], "repairLoss": 0.25, "needsPower": true, "text": "방어구 수리: 고친 양의 25%만큼 최대 내구도가 줄어든다(전기 필요)" },
+        { "cost": { "money": 90000, "items": [["circuit", 1], ["bolts", 6]] }, "requires": [["generator", 1]], "repairLoss": 0.12, "needsPower": true, "text": "수리 손실 12%로 줄어듦 + 탄약 제작(전기 필요)" }
+      ]
+    },
+    "medbay": {
+      "name": "의무실", "room": "train", "place": "멈춘 객차",
+      "desc": "선로에 멈춰 선 객차 한 칸을 의무실로 쓴다. 전기가 들어오는 동안 실제 시간으로 몸이 회복된다(레이드에 나가 있는 동안은 빼고). 골절·파괴 부위는 의사나 의약품이 필요하다.",
+      "levels": [
+        { "cost": { "money": 20000, "items": [["bolts", 2], ["water", 2]] }, "requires": [["generator", 1]], "healPerMinute": 4, "dosePerHour": 0, "needsPower": true, "text": "침상 정리: 분당 체력 4 회복(전기 필요)" },
+        { "cost": { "money": 50000, "items": [["wires", 2], ["medkit", 1]] }, "requires": [["generator", 1]], "healPerMinute": 9, "dosePerHour": 0, "needsPower": true, "text": "분당 9 회복 + 붕대·부목 만들기" },
+        { "cost": { "money": 100000, "items": [["surgery_kit", 1], ["circuit", 1]] }, "requires": [["generator", 2]], "healPerMinute": 16, "dosePerHour": 40, "needsPower": true, "text": "분당 16 회복 + 시간당 피폭 40 감소 + 구급상자 만들기" }
+      ]
+    },
+    "stash": {
+      "name": "창고 확장", "room": "shops", "place": "매표소 옆 상가",
+      "desc": "매표소가 기본 창고(10×40). 옆 상가 셔터를 하나씩 뜯어 열 때마다 창고가 10줄씩 늘어난다.",
+      "levels": [
+        { "cost": { "money": 30000, "items": [["bolts", 2]] }, "requires": [], "stashRows": 50, "text": "셔터 1 열기: 창고 10×50" },
+        { "cost": { "money": 70000, "items": [["bolts", 4], ["wires", 2]] }, "requires": [], "stashRows": 60, "text": "셔터 2 열기: 창고 10×60" },
+        { "cost": { "money": 150000, "items": [["bolts", 6], ["circuit", 1]] }, "requires": [["workbench", 1]], "stashRows": 70, "text": "셔터 3 열기: 창고 10×70" }
+      ]
+    },
+    "range": {
+      "name": "사격장", "room": "tunnel", "place": "선로 터널",
+      "desc": "남쪽 선로 터널의 잔해를 치우고 표적을 세운다. 3D 걷기에서 직접 쏴서 영점·낙차·반동을 확인한다. 쏜 탄은 실제로 쓴다. 전기가 없으면 터널이 깜깜하다.",
+      "levels": [
+        { "cost": { "money": 20000, "items": [["bolts", 3]] }, "requires": [], "targets": [25, 50, 100], "needsPower": true, "text": "잔해 치우기 + 표적 25·50·100m" },
+        { "cost": { "money": 45000, "items": [["wires", 3], ["fuse", 1]] }, "requires": [["generator", 1]], "targets": [25, 50, 100, 200], "needsPower": true, "text": "표적 200m 추가" },
+        { "cost": { "money": 80000, "items": [["circuit", 1], ["wires", 2]] }, "requires": [["generator", 2]], "targets": [25, 50, 100, 200, 300], "needsPower": true, "text": "표적 300m 추가" }
+      ]
+    },
+    "decon": { "name": "제염실", "room": "vent", "place": "환기실", "planned": true, "desc": "오염된 고급 루트를 씻어 쓰거나 팔 수 있게 한다. 다음 단계에 짓는다.", "levels": [] },
+    "radio": { "name": "무전실", "room": "office", "place": "역무실", "planned": true, "desc": "다음 레이드 정보(적 분대 위치 소문, 날씨)를 듣는다. 다음 단계에 짓는다.", "levels": [] },
+    "gearrack": { "name": "장비 걸이", "room": "turnstiles", "place": "개찰구", "planned": true, "desc": "장비 묶음을 저장해 두고 개찰구를 지나면 바로 출격한다. 다음 단계에 짓는다. 지금은 개찰구 = 출격 화면.", "levels": [] }
+  },
+  "recipes": [
+    { "id": "r_bandage", "facility": "medbay", "level": 2, "out": ["bandage", 2], "money": 300, "items": [["water", 1]], "text": "생수를 끓여 천을 소독한다" },
+    { "id": "r_splint", "facility": "medbay", "level": 2, "out": ["splint", 1], "money": 400, "items": [["bolts", 1]], "text": "판자와 볼트로 부목을 만든다" },
+    { "id": "r_medkit", "facility": "medbay", "level": 3, "out": ["medkit", 1], "money": 1500, "items": [["bandage", 2], ["painkiller", 1]], "text": "붕대·진통제로 구급상자를 꾸린다" },
+    { "id": "r_9fmj", "facility": "workbench", "level": 3, "out": ["ammo_9_fmj", 50], "money": 1200, "items": [["bolts", 1]], "text": "탄피를 다시 채운다" },
+    { "id": "r_762ps", "facility": "workbench", "level": 3, "out": ["ammo_762_ps", 60], "money": 3500, "items": [["bolts", 2]], "text": "탄피를 다시 채운다" },
+    { "id": "r_buck", "facility": "workbench", "level": 3, "out": ["ammo_12_buck", 20], "money": 900, "items": [["bolts", 1]], "text": "산탄을 다시 채운다" }
+  ],
+  "repairMoneyPerPoint": 120,
+  "layout": {
+    "_doc": "F = 승강장·대합실 바닥 높이(선로 바닥은 0). rooms 는 2D 배치도에 그리는 칸. 3D 는 src/hideout/geometry.js 가 같은 칸으로 벽·바닥·천장을 세운다. start = 처음부터 쓸 수 있는 곳, opens = 그 시설을 지으면 열린다",
+    "F": 1.1,
+    "ceiling": 5.4,
+    "bounds": [-50, 380],
+    "spawn": { "pos": [-30, 0], "yaw": -90 },
+    "rooms": [
+      { "id": "stairs", "name": "지상 계단", "x0": -46, "z0": -3, "x1": -34, "z1": 3, "start": true },
+      { "id": "concourse", "name": "대합실", "x0": -34, "z0": -10, "x1": -2, "z1": 10, "start": true },
+      { "id": "vent", "name": "환기실", "x0": -46, "z0": -10, "x1": -34, "z1": -4, "opens": "decon", "door": ["e", -7, 1.4] },
+      { "id": "substation", "name": "변전실", "x0": -31, "z0": -18, "x1": -19, "z1": -10, "opens": "generator", "door": ["s", -25, 1.6] },
+      { "id": "office", "name": "역무실", "x0": -16, "z0": -18, "x1": -6, "z1": -10, "opens": "radio", "door": ["s", -11, 1.4] },
+      { "id": "ticket", "name": "매표소(창고)", "x0": -31, "z0": 10, "x1": -23, "z1": 16, "start": true, "door": ["n", -27, 1.6] },
+      { "id": "shop1", "name": "상가 1", "x0": -22, "z0": 10, "x1": -16, "z1": 16, "opens": "stash", "lv": 1, "door": ["n", -19, 5] },
+      { "id": "shop2", "name": "상가 2", "x0": -15, "z0": 10, "x1": -9, "z1": 16, "opens": "stash", "lv": 2, "door": ["n", -12, 5] },
+      { "id": "shop3", "name": "상가 3", "x0": -8, "z0": 10, "x1": -2, "z1": 16, "opens": "stash", "lv": 3, "door": ["n", -5, 5] },
+      { "id": "turnstiles", "name": "개찰구", "x0": -6, "z0": -4, "x1": -2, "z1": 4, "start": true },
+      { "id": "passage", "name": "", "x0": -2, "z0": -4, "x1": 0, "z1": 4, "start": true },
+      { "id": "platform_west", "name": "승강장", "x0": 0, "z0": -4, "x1": 40, "z1": 4, "start": true },
+      { "id": "platform_east", "name": "승강장 동쪽", "x0": 40, "z0": -4, "x1": 60, "z1": 4, "opens": "range" },
+      { "id": "track_n", "name": "북쪽 선로", "x0": 0, "z0": -9, "x1": 60, "z1": -4, "floor": 0 },
+      { "id": "train", "name": "멈춘 객차(의무실)", "x0": 12, "z0": -8.4, "x1": 34, "z1": -4.1, "opens": "medbay" },
+      { "id": "track_s", "name": "남쪽 선로", "x0": 0, "z0": 4, "x1": 60, "z1": 9, "floor": 0 },
+      { "id": "tunnel", "name": "선로 터널(사격장)", "x0": 60, "z0": 4, "x1": 375, "z1": 9, "floor": 0, "opens": "range" }
+    ],
+    "anchors": {
+      "_doc": "시설·물건을 놓는 자리 [x, z]. 3D 에서 F 로 상호작용, 2D 에서 아이콘",
+      "generator": [-25, -15],
+      "workbench": [9, 2.6],
+      "medbay": [23, -6.3],
+      "stash": [-27, 13.5],
+      "range": [57, 6.5],
+      "decon": [-40, -7],
+      "radio": [-11, -14],
+      "gearrack": [-4, 0],
+      "exit": [-45, 0]
+    },
+    "range": { "lane": [6.5], "shooterX": 57, "targetZ": { "25": 5.0, "50": 7.8, "100": 5.2, "200": 7.6, "300": 6.5 }, "targetY": 1.45 }
+  }
+}

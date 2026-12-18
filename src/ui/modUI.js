@@ -5,6 +5,7 @@ import { autoInsert, removeFrom, findItems } from '../sim/inventory.js';
 import { weaponSlots, modFits, weaponStats, installMod, canSwapInRaid } from '../sim/mods.js';
 import { muzzleVelocity, pointOfImpact } from '../sim/ballistics.js';
 import { playUI } from '../core/audio.js';
+import { canModInHideout } from '../sim/hideout.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const pct = (x) => `${Math.round(x * 100)}%`;
@@ -38,6 +39,7 @@ const fmtCm = (m) => { const c = Math.round(m * 100); return c === 0 ? '±0' : `
 export function openModPanel(ui, weapon) {
   closeModPanel();
   const inRaid = ui.inRaid();
+  if (!inRaid && !canModInHideout(ui.app.profile)) { ui.note('은신처에서 총을 개조하려면 승강장에 작업대(1레벨)를 지어야 한다'); return; }
   const d = WEAPONS[weapon.id];
   const wrap = el('div', 'mod-panel');
   wrap.id = 'mod-panel';

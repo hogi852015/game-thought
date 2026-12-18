@@ -1,5 +1,6 @@
 // 격자 인벤토리 화면 (레이드와 은신처가 같이 쓴다). 끌어서 놓기, R로 회전, 더블클릭 빠른 이동, 우클릭 메뉴.
 import { ITEMS, WEAPONS, BAL } from '../core/data.js';
+import { repairQuote, repair, maxDur } from '../sim/hideout.js';
 import {
   canPlace, place, removeFrom, sizeOf, autoInsert, carryGrids, EQUIP_SLOTS, SLOT_NAMES, slotAccepts, secureAccepts,
   gridAccepts, loadoutWeight, ammoFitsMag, newItem, weightOf, itemValue, magLevelText, magFitsWeapon,
@@ -174,7 +175,7 @@ export class InventoryUI {
       if (wd.magItem) badge = inst.mag ? '탄창' : '탄창 없음';
       else badge = this.inRaid() ? '' : `${inst.tube.length + (inst.chamber ? 1 : 0)}발`;
     }
-    if (inst.dur != null && d.durability) badge = `${Math.round(inst.dur)}/${d.durability}`;
+    if (inst.dur != null && d.durability) badge = `${Math.round(inst.dur)}/${Math.round(maxDur(inst))}`;
     if (d.type === 'mask') badge = inst.filter > 0 ? `필터 ${Math.round(inst.filter)}s` : '필터 없음';
     if (badge) it.appendChild(el('span', 'item-badge', badge));
     if (this.raid?.weapons?.loading?.mag === inst) it.classList.add('loading');
@@ -191,7 +192,7 @@ export class InventoryUI {
     if (this.drag) return;
     const d = ITEMS[inst.id];
     const lines = [`<b>${d.name}</b>`, `${d.w}×${d.h} · ${weightOf(inst).toFixed(2)} kg · 기준가 ₽${itemValue(inst).toLocaleString()}`];
-    if (d.class) lines.push(`방어 등급 ${d.class} · 내구도 ${Math.round(inst.dur)}/${d.durability}`);
+    if (d.class) lines.push(`방어 등급 ${d.class} · 내구도 ${Math.round(inst.dur)}/${Math.round(maxDur(inst))}${maxDur(inst) < d.durability ? ` (새것 ${d.durability}, 수리로 줄어듦)` : ''}`);
     if (d.type === 'ammo') { const a = this.app.ammoStats(inst.id); lines.push(`피해 ${a.damage}${a.pellets > 1 ? ' × ' + a.pellets + '알' : ''} · 관통력 ${a.penetration}`); }
     if (d.type === 'mag') lines.push(this.inRaid() && !inst.known ? '남은 탄: 살펴봐야 안다 (우클릭 → 살펴보기)' : `탄 ${inst.rounds.length}/${d.capacity}${inst.rounds.length ? ' · 다음 탄: ' + ITEMS[inst.rounds[inst.rounds.length - 1]].short : ''}`);
     if (d.type === 'weapon') {
@@ -398,6 +399,14 @@ export class InventoryUI {
       });
     }
     if (d.type === 'weapon' && weaponSlots(inst.id).length) add('개조', () => openModPanel(this, inst));
+    if (!this.inRaid() && d.durability && inst.dur != null) {
+      const q = repairQuote(this.app.profile, inst);
+      if (q && q.missing >= 0.5) add(q.ok ? `수리 ₽${q.price.toLocaleString()} (최대 ${Math.round(maxDur(inst))}→${Math.round(q.newMax)})` : `수리: ${q.why}`, () => {
+        const r = repair(this.app.profile, inst);
+        if (r?.ok) { playUI('zip'); this.note(`${d.name} 수리 완료`); this.app.onInventoryChanged?.(); } else this.note(r?.why || '고칠 수 없다');
+        this.render();
+      });
+    }
     if (d.type === 'weapon' && inst.mag) add('탄창 빼기', () => { const m2 = inst.mag; inst.mag = null; if (!autoInsert(this.allGrids(), m2)) { inst.mag = m2; this.note('자리가 없다'); } playUI('magOut'); this.render(); });
     if (d.type === 'weapon' && !this.inRaid() && (inst.chamber || inst.tube?.length)) add('탄 모두 빼기', () => {
       const rs = [...(inst.tube || [])]; if (inst.chamber) rs.push(inst.chamber); inst.chamber = null; if (inst.tube) inst.tube = [];

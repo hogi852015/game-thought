@@ -1,4 +1,4 @@
-// 은신처: 창고·장비(총 우클릭 → 개조), 상인 4명(사고팔기, 신뢰 레벨), 퀘스트, 의사 치료, 출격.
+// 은신처: 배치도(시설, 기본 화면, 3D 걷기 버튼), 창고·장비(총 우클릭 → 개조), 상인 4명(사고팔기, 신뢰 레벨), 퀘스트, 의사 치료, 출격.
 import { ITEMS, WEAPONS, TRADERS, QUESTS, BAL, AMMO } from '../core/data.js';
 import { newItem, autoInsert, findItems, removeFrom, carryGrids, itemValue, makeGrid, place, canPlace } from '../sim/inventory.js';
 import { questState, acceptQuest, objectivesDone } from '../sim/quests.js';
@@ -8,6 +8,8 @@ import { playUI } from '../core/audio.js';
 import { scavKit, scavCooldownLeft } from '../sim/scav.js';
 import { modDesc } from './modUI.js';
 import { dropAt } from '../sim/ballistics.js';
+import { renderBase } from './hideoutPlan.js';
+import { tick } from '../sim/hideout.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const won = (n) => `₽${Math.round(n).toLocaleString()}`;
@@ -15,7 +17,7 @@ const won = (n) => `₽${Math.round(n).toLocaleString()}`;
 export class Hideout {
   constructor(root, app) {
     this.root = root; this.app = app;
-    this.tab = 'stash'; this.trader = 'neutral';
+    this.tab = 'base'; this.trader = 'neutral'; this.baseSel = 'generator';
   }
   get p() { return this.app.profile; }
   show() { this.root.style.display = 'flex'; this.render(); }
@@ -24,11 +26,12 @@ export class Hideout {
 
   render() {
     clearInterval(this.timer); this.timer = null;
+    tick(this.p);
     const r = this.root; r.innerHTML = '';
     const top = el('div', 'h-top');
-    top.appendChild(el('div', 'h-title', '은신처 <small>봉쇄선 밖 폐주유소</small>'));
+    top.appendChild(el('div', 'h-title', '은신처 <small>봉쇄선 밖 폐쇄된 지하철역</small>'));
     const tabs = el('div', 'h-tabs');
-    for (const [id, name] of [['stash', '창고·장비'], ['traders', '상인'], ['quests', '퀘스트'], ['medic', '치료'], ['raid', '출격']]) {
+    for (const [id, name] of [['base', '배치도'], ['stash', '창고·장비'], ['traders', '상인'], ['quests', '퀘스트'], ['medic', '치료'], ['raid', '출격']]) {
       const b = el('button', this.tab === id ? 'on' : '', name);
       b.onclick = () => { this.tab = id; playUI('click'); this.render(); };
       tabs.appendChild(b);
@@ -42,6 +45,7 @@ export class Hideout {
   }
 
   // ---------- 창고 ----------
+  render_base(body) { renderBase(this, body); }
   render_stash(body) {
     const inv = el('div', 'h-inv'); body.appendChild(inv);
     const stash = this.p.stash;

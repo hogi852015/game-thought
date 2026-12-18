@@ -129,3 +129,23 @@ button.go.scav-go { background: #5a4a2e; border-color: #a6875a; } button.go:disa
 #scope-overlay .v { top: 50%; height: 34vmin; left: 50%; width: 1px; }
 #scope-overlay .chev { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: translate(-50%, -100%); border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 9px solid rgba(0,0,0,0.9); }
 #reddot { position: fixed; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #ff3b2a; box-shadow: 0 0 4px #ff3b2a; pointer-events: none; display: none; z-index: 5; }
+/* 은신처 배치도 */
+.base { display: flex; gap: 18px; align-items: flex-start; }
+.base-left { flex: 1; min-width: 0; }
+.base-head { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; } .base-head .walk-btn { margin-left: auto; background: #3f4a2e; border-color: #8fa65a; }
+.base-right { width: 380px; flex-shrink: 0; border: 1px solid #44443a; padding: 4px 14px 12px; background: #1d1e19; max-height: 78vh; overflow: auto; }
+.base-right h2 small { font-size: 12px; color: #8f8b7c; font-weight: normal; }
+.base-right p { font-size: 13px; line-height: 1.55; }
+.ok { color: #7fc36a; } .bad { color: #e0574a; }
+svg.plan { width: 100%; height: auto; background: #121310; border: 1px solid #33342b; user-select: none; }
+svg.plan .room.pick { cursor: pointer; } svg.plan .room.pick:hover rect { stroke: #c9b458; }
+svg.plan .room.sel rect { stroke: #e8d070; stroke-width: 0.35; }
+svg.plan .plan-label { font-size: 1.35px; fill: #d8d3bd; pointer-events: none; }
+svg.plan .plan-sub { font-size: 0.95px; fill: #8f8b7c; pointer-events: none; }
+svg.plan .room.shut .plan-label { fill: #77745f; }
+svg.plan .fac { cursor: pointer; } svg.plan .fac-lv { font-size: 1.5px; fill: #f2ecd4; font-weight: 700; pointer-events: none; }
+svg.plan .lamp { fill: #2a2a24; } svg.plan .lamp.lit { fill: #ffd98a; filter: drop-shadow(0 0 0.8px #ffcf70); }
+svg.plan .lamp.anim { animation: lampOn 0.5s both; }
+@keyframes lampOn { 0% { fill: #2a2a24; } 40% { fill: #fff2c0; } 55% { fill: #2a2a24; } 100% { fill: #ffd98a; } }
+.build-card { border: 1px solid #55544a; padding: 8px 10px; margin: 8px 0; font-size: 13px; line-height: 1.6; } .build-card button { margin-top: 6px; }
+.fuel-bar { height: 10px; background: #222; border: 1px solid #44443a; } .fuel-bar i { display: block; height: 100%; background: #c9a040; }

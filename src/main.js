@@ -1,7 +1,7 @@
 // 시작점: 렌더러, 은신처 ↔ 레이드 전환, 일시정지, 결과 화면.
 import * as THREE from 'three';
 import './style.css';
-import { AMMO, BAL, ITEMS } from './core/data.js';
+import { AMMO, BAL, ITEMS, MAPS } from './core/data.js';
 import { Input } from './core/input.js';
 import { initAudio, setMasterVolume, playUI } from './core/audio.js';
 import { loadProfile, saveProfile, resetProfile } from './core/profile.js';
@@ -41,6 +41,7 @@ const app = {
     return b;
   },
 };
+app.mapId = app.profile.lastMap || 'riverside'; // 출격할 맵(은신처 출격 탭에서 고른다)
 if (import.meta.env.DEV) window.__app = app; // 개발 중 디버그용
 app.ui = new InventoryUI($('inv'), app);
 app.hideout = new Hideout($('hideout'), app);
@@ -70,7 +71,7 @@ app.startRaid = (scav = false) => {
   }
   app.raidStartValue = loadoutValue(loadout || app.profile.loadout);
   app.profile.stats.raids++;
-  app.raid = new Raid(app, app.profile, { scav, loadout });
+  app.raid = new Raid(app, app.profile, { scav, loadout, mapId: app.mapId });
   app.ui.mode = 'raid'; app.ui.root = $('inv');
   app.paused = false;
   $('pause').style.display = 'none';
@@ -86,6 +87,7 @@ function loadoutValue(lo) {
 }
 
 app.onRaidEnd = (res) => {
+  if (res.result === 'transit') return transitTo(res);
   const p = app.profile, raid = app.raid;
   app.ui.closeInventory?.();
   app.input.unlock();
@@ -138,8 +140,33 @@ app.onRaidEnd = (res) => {
   lines.push(`가지고 나온 가치 ₽${Math.round(endValue).toLocaleString()} (들고 간 가치 ₽${Math.round(app.raidStartValue).toLocaleString()})`);
   if (res.events.includes('generator_on')) lines.push('발전기를 돌렸다.');
   if (res.events.includes('bridge_down')) lines.push('아치교를 내렸다.');
+  if (res.events.includes('substation_on')) lines.push('위성도시 변전소에 전기를 넣었다.');
+  if (res.moves) lines.push(`트랜짓 ${res.moves}번 (맵 두 개를 이어서 다녔다).`);
+  if (app.raid?.sentCount || res.carry?.sent) lines.push(`전송칸으로 보낸 물건은 이미 창고에 있다.`);
   finishRaidEnd(res, title, lines);
 };
+/** 트랜짓: 정산 없이 같은 몸·장비로 다음 맵 레이드를 바로 시작한다(침수 터널을 지나는 화면을 잠깐 보여 준다) */
+function transitTo(res) {
+  const old = app.raid;
+  app.ui.closeInventory?.();
+  app.hud.endRaid();
+  renderer.domElement.style.filter = '';
+  old.dispose();
+  app.raid = null;
+  const scr = document.createElement('div'); scr.className = 'transit-screen';
+  const m = Math.floor(res.tunnelSeconds / 60), sec = Math.round(res.tunnelSeconds % 60);
+  scr.innerHTML = `<div>침수된 냉각수 배수 터널을 지나는 중...</div><div class="muted">허리까지 차는 물 · ${m}분 ${sec}초 걸렸다${res.masked ? '' : ' · 방독면이 없어 오염된 물안개를 들이마셨다'}</div><div>→ ${MAPS[res.to].name}</div>`;
+  document.body.appendChild(scr);
+  setTimeout(() => {
+    scr.remove();
+    app.raid = new Raid(app, app.profile, { mapId: res.to, carry: res.carry });
+    app.ui.mode = 'raid'; app.ui.root = $('inv');
+    app.paused = false;
+    $('pause').style.display = 'none';
+    app.input.lock();
+    $('click-to-play').style.display = 'block';
+  }, 2600);
+}
 function finishRaidEnd(res, title, lines) {
   $('click-to-play').style.display = 'none';
   const p = app.profile, raid = app.raid;

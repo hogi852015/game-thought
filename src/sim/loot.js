@@ -3,10 +3,11 @@ import { LOOT, ITEMS, WEAPONS } from '../core/data.js';
 import { randInt, pickWeighted, rand } from '../core/rng.js';
 import { makeGrid, newItem, autoInsert } from './inventory.js';
 
-export function rollLoot(tableId) {
+/** bonus = 더 굴리는 횟수(높은 층 상자) */
+export function rollLoot(tableId, bonus = 0) {
   const t = LOOT[tableId];
   const grid = makeGrid(t.size[0], t.size[1]);
-  const n = randInt(t.rolls[0], t.rolls[1]);
+  const n = randInt(t.rolls[0], t.rolls[1]) + bonus;
   const entries = t.entries.map(([id, weight, min, max]) => ({ id, weight, min, max }));
   for (let i = 0; i < n; i++) {
     const e = pickWeighted(entries);

@@ -478,6 +478,47 @@ test('낙차 표는 한 번만 만든다(같은 탄·총열이면 캐시)', () =
   assert.equal(flatTable('ammo_9_fmj', 1), flatTable('ammo_9_fmj', 1));
 });
 
+// ---------- 두 번째 맵(원전 위성도시) · 여러 층 건물 · 트랜짓 ----------
+import { rollLayout } from '../src/sim/layout.js';
+import { MultiNav } from '../src/raid/multinav.js';
+import { Terrain } from '../src/raid/terrain.js';
+import { ITEMS as ITEMS2 } from '../src/core/data.js';
+
+test('위성도시: 건물은 판마다 펼쳐지고, 타워 위층은 계단으로 못 가며 B2 는 철문 안쪽에서만 열린다', () => {
+  let s = 42; const rng = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const map = rollLayout(MAPS.satellite, rng);
+  const terrain = new Terrain(map);
+  const boxes = allBoxes(map, terrain);
+  const nav = new MultiNav(map, terrain); nav.build(boxes);
+  const spawn = [map.playerSpawns[0].pos[0], 0, map.playerSpawns[0].pos[1]];
+  const lift6 = map.interactables.find((i) => i.kind === 'lift' && i.level === 6);
+  assert.ok(lift6, '타워 7층 엘리베이터 정류장');
+  assert.ok(!nav.connected(spawn, [lift6.stand[0], lift6.pos[1], lift6.stand[1]]), '7층은 계단으로 못 감');
+  const roof = map.roofs[0];
+  assert.ok(nav.connected([lift6.stand[0], lift6.pos[1], lift6.stand[1]], [roof.pos[0], roof.y, roof.pos[1]]), '7층 → 옥상 계단');
+  const a = map.transitArrivals.b2_drain, b2 = [a.pos[0], a.y, a.pos[1]];
+  assert.ok(!nav.connected(spawn, b2), '철문 닫힘: B2 와 이어지지 않음');
+  for (const b of boxes) if (b.gate) b.disabled = true;
+  nav.build(boxes);
+  assert.ok(nav.connected(spawn, b2), '철문 열림: B2 → 밖');
+  assert.ok(map.enemies.some((e) => e.faction === 'cultist'), '광신도가 나온다');
+});
+
+test('트랜짓: 발전소 대형 퓨즈는 보안 컨테이너에 못 넣고, 전송칸은 3×3, 수문은 22분에 닫힌다', () => {
+  assert.equal(secureAccepts(newItem('plant_fuse')), false);
+  assert.deepEqual(BAL.transit.sendBox, [3, 3]);
+  assert.equal(BAL.transit.closeAt, 22 * 60);
+  assert.equal(BAL.transit.maxMoves, 2);
+  assert.ok(ITEMS2.plant_fuse);
+  const riv = MAPS.riverside;
+  assert.ok(riv.containers.some((c) => c.type === 'fuse_box'), '강변 발전기실 퓨즈함');
+  const t = riv.interactables.find((i) => i.kind === 'transit');
+  assert.equal(t.to, 'satellite');
+  assert.ok(MAPS.satellite.transitArrivals[t.arrive], '도착 자리');
+  const back = MAPS.satellite.interactables.find((i) => i.kind === 'transit');
+  assert.ok(riv.transitArrivals[back.arrive], '돌아오는 도착 자리');
+});
+
 // ---------- D 묶음: 열쇠·잠긴 문 ----------
 import { lockInfo, lockIds, findKey, useKey, kickDoor, usesLeft, lockedRoomAt } from '../src/sim/locks.js';
 import { itemValue } from '../src/sim/inventory.js';

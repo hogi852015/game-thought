@@ -1,3 +1,4 @@
+import { withStructures } from '../raid/structures.js';
 // 매판 배치 굴리기: 적 분대는 구역별 후보 자리 중 일부에, 상자는 묶음별로 일부만, 희귀 상자는 확률로 나온다.
 // 맵 JSON(enemyGroups, containers[].chance/group, lootGroups)만 읽는 순수 함수라 Unity로 옮겨도 그대로 쓴다.
 
@@ -36,9 +37,10 @@ export function rollContainers(map, rng = Math.random) {
   });
 }
 
-/** 맵에 이번 판 배치를 입힌 사본 */
+/** 맵에 이번 판 배치를 입힌 사본. 여러 층 건물(structures)도 여기서 펼친다(열린 호실이 판마다 다름) */
 export function rollLayout(map, rng = Math.random) {
-  return { ...map, enemies: rollEnemies(map, rng), containers: rollContainers(map, rng) };
+  const m = withStructures(map, rng);
+  return { ...m, enemies: rollEnemies(m, rng), containers: rollContainers(m, rng) };
 }
 
 /** 모든 후보 자리(맵 검사용) */

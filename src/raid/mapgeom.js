@@ -14,6 +14,7 @@ export const CONTAINER_SIZES = {
   rad_cache: [1.6, 1.0, 1.0, 0],
   lab_crate: [1.8, 1.0, 1.0, 0],
   cleaner_cache: [2.0, 1.2, 1.0, 0],
+  fuse_box: [0.7, 0.8, 0.3, 0.9],
   desk: [1.6, 0.8, 0.8, 0],
   safe: [0.9, 1.1, 0.8, 0],
 };
@@ -23,7 +24,7 @@ export const DOOR_T = 0.1;
 
 const T = 0.4; // 벽 두께
 
-function wallSegment(out, ax, az, bx, bz, h, doors, mat, tag) {
+function wallSegment(out, ax, az, bx, bz, h, doors, mat, tag, color) {
   // 축에 평행한 벽 선분. doors: [{at: 시작점에서 문 중심까지 거리, w, h, lock?}]
   // lock 이 있으면 문 틈에 닫힌 문짝 상자(tag 'door')를 하나 더 넣는다. 열면 그 상자를 끈다(disabled)
   const horizontal = Math.abs(bz - az) < 1e-6;
@@ -34,8 +35,8 @@ function wallSegment(out, ax, az, bx, bz, h, doors, mat, tag) {
   let cur = 0;
   const push = (u0, u1, y0, y1) => {
     if (u1 - u0 < 0.01 || y1 - y0 < 0.01) return;
-    if (horizontal) out.push({ min: [s0 + u0, y0, fixed - T / 2], max: [s0 + u1, y1, fixed + T / 2], mat, tag });
-    else out.push({ min: [fixed - T / 2, y0, s0 + u0], max: [fixed + T / 2, y1, s0 + u1], mat, tag });
+    if (horizontal) out.push({ min: [s0 + u0, y0, fixed - T / 2], max: [s0 + u1, y1, fixed + T / 2], mat, tag, ...(color ? { color } : {}) });
+    else out.push({ min: [fixed - T / 2, y0, s0 + u0], max: [fixed + T / 2, y1, s0 + u1], mat, tag, ...(color ? { color } : {}) });
   };
   for (const [g0, g1, gh, lock] of gaps) {
     push(cur, g0, 0, h);
@@ -59,10 +60,30 @@ export function buildingBoxes(b) {
   };
   for (const [side, seg] of Object.entries(sides)) {
     const doors = b.doors.filter((d) => d.side === side);
-    wallSegment(out, ...seg, b.h, doors, b.mat, b.id);
+    wallSegment(out, ...seg, b.h, doors, b.mat, b.id, b.color);
   }
   for (const w of b.walls || []) wallSegment(out, w.x0, w.z0, w.x1, w.z1, w.h ?? Math.min(b.h, 3.6), w.doors, 'plaster', b.id);
-  out.push({ min: [b.x0 - 0.3, b.h, b.z0 - 0.3], max: [b.x1 + 0.3, b.h + 0.35, b.z1 + 0.3], mat: b.mat, tag: b.id, roof: true });
+  out.push({ min: [b.x0 - 0.3, b.h, b.z0 - 0.3], max: [b.x1 + 0.3, b.h + 0.35, b.z1 + 0.3], mat: b.mat, tag: b.id, roof: true, ...(b.color ? { color: b.roofColor || '#6f6c64' } : {}) });
+  return out;
+}
+
+/** 1층 건물 문 자리(길찾기 격자가 좁은 문에서 막히지 않게 뚫는 사각형). [{ y:0, rect:[x0,z0,x1,z1] }] */
+export function buildingDoorRects(map) {
+  const out = [];
+  const seg = (ax, az, bx, bz, doors) => {
+    const horizontal = Math.abs(bz - az) < 1e-6;
+    const s0 = horizontal ? Math.min(ax, bx) : Math.min(az, bz), fixed = horizontal ? az : ax;
+    for (const d of doors || []) {
+      if ((d.h ?? 2.7) < 1.9) continue;
+      const c = s0 + d.at;
+      out.push({ y: 0, rect: horizontal ? [c - 0.55, fixed - 0.7, c + 0.55, fixed + 0.7] : [fixed - 0.7, c - 0.55, fixed + 0.7, c + 0.55] });
+    }
+  };
+  for (const b of map.buildings || []) {
+    const sides = { n: [b.x0, b.z0, b.x1, b.z0], s: [b.x0, b.z1, b.x1, b.z1], w: [b.x0, b.z0, b.x0, b.z1], e: [b.x1, b.z0, b.x1, b.z1] };
+    for (const [side, sg] of Object.entries(sides)) seg(...sg, b.doors.filter((d) => d.side === side));
+    for (const w of b.walls || []) seg(w.x0, w.z0, w.x1, w.z1, w.doors);
+  }
   return out;
 }
 
@@ -85,6 +106,7 @@ export function towerBoxes(t) {
 export function riverBoxes(map) {
   const r = map.river, [lo, hi] = map.bounds;
   const out = [];
+  if (!r) return out;
   const cuts = [...r.crossings].sort((a, b) => a.z0 - b.z0);
   let z = lo;
   for (const c of cuts) {
@@ -180,13 +202,14 @@ export function truckRect(m) {
   return [Math.min(fx, bx) - Math.abs(dz) * hw, Math.min(fz, bz) - Math.abs(dx) * hw, Math.max(fx, bx) + Math.abs(dz) * hw, Math.max(fz, bz) + Math.abs(dx) * hw];
 }
 
-/** 터널 입구 문틀(남쪽 담장에 붙은 콘크리트 포털). [x0, x1, z0, z1, y0, y1] 목록 */
+/** 터널 입구 문틀(남쪽 또는 북쪽(side 'n') 담장에 붙은 콘크리트 포털). [x0, x1, z0, z1, y0, y1] 목록 */
 export function tunnelPortal(m) {
   const [x, z] = m.mouth, hw = m.width / 2, H = m.height + 2, d = 2.4, side = 6;
+  const [z0, z1] = m.side === 'n' ? [z, z + d] : [z - d, z];
   return [
-    [x - hw - side, x - hw, z - d, z, 0, H],
-    [x + hw, x + hw + side, z - d, z, 0, H],
-    [x - hw, x + hw, z - d, z, m.height, H],
+    [x - hw - side, x - hw, z0, z1, 0, H],
+    [x + hw, x + hw + side, z0, z1, 0, H],
+    [x - hw, x + hw, z0, z1, m.height, H],
   ];
 }
 
@@ -208,25 +231,27 @@ export function extractBoxes(map) {
 export function allBoxes(map, terrain = null) {
   const [lo, hi] = map.bounds;
   const boxes = [];
-  for (const b of map.buildings) boxes.push(...buildingBoxes(b));
-  for (const b of map.boxes) boxes.push({ ...b });
+  for (const b of map.buildings || []) boxes.push(...buildingBoxes(b));
+  for (const b of map.boxes || []) boxes.push({ ...b });
   boxes.push(...coverBoxes(map, terrain));
-  for (const t of map.landmarks) if (t.kind === 'cooling_tower') boxes.push(...towerBoxes(t));
+  for (const t of map.landmarks || []) if (t.kind === 'cooling_tower') boxes.push(...towerBoxes(t));
   boxes.push(...riverBoxes(map));
   boxes.push(...edgeBoxes(map));
   boxes.push(...extractBoxes(map));
-  for (const [x, z, s] of map.trees) {
+  for (const [x, z, s] of map.trees || []) {
     const y = terrain ? terrain.height(x, z) - 0.2 : 0;
     boxes.push({ min: [x - 0.3 * s, y, z - 0.3 * s], max: [x + 0.3 * s, y + 7 * s, z + 0.3 * s], mat: 'tree', visible: false, tag: 'tree', base: Math.max(0, y + 0.2) });
   }
   map.containers.forEach((c, i) => {
     const [w, h, d, y] = CONTAINER_SIZES[c.type] || [1, 1, 1, 0];
     if (c.type === 'jacket') return;
-    boxes.push({ min: [c.pos[0] - w / 2, y, c.pos[2] - d / 2], max: [c.pos[0] + w / 2, y + h, c.pos[2] + d / 2], mat: 'container_' + c.type, tag: 'loot', visible: false, lootIndex: i });
+    const y0 = (c.pos[1] || 0) + y;
+    boxes.push({ min: [c.pos[0] - w / 2, y0, c.pos[2] - d / 2], max: [c.pos[0] + w / 2, y0 + h, c.pos[2] + d / 2], mat: 'container_' + c.type, tag: 'loot', visible: false, lootIndex: i, level: c.level || 0 });
   });
-  for (const it of map.interactables) {
+  for (const it of map.interactables || []) {
+    if (it.noBox) continue;
     const [w, h, d] = it.size;
-    boxes.push({ min: [it.pos[0] - w / 2, it.pos[1], it.pos[2] - d / 2], max: [it.pos[0] + w / 2, it.pos[1] + h, it.pos[2] + d / 2], tag: 'interact', visible: false });
+    boxes.push({ min: [it.pos[0] - w / 2, it.pos[1], it.pos[2] - d / 2], max: [it.pos[0] + w / 2, it.pos[1] + h, it.pos[2] + d / 2], tag: 'interact', visible: false, level: it.level || 0 });
   }
   for (const b of boxes) { if (b.move === undefined) b.move = true; if (b.shot === undefined) b.shot = true; }
   // 잠긴 문짝: 맞으면 나무/쇠 소리가 나게 문 종류로 재질을 정한다

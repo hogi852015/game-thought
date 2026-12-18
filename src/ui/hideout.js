@@ -251,10 +251,21 @@ export class Hideout {
   render_raid(body) {
     const lo = this.p.loadout;
     const wrap = el('div', 'deploy'); body.appendChild(wrap);
-    const card = el('div', 'map-card');
-    card.innerHTML = `<h2>강변 화력발전소</h2><p>강을 낀 화력발전소 단지. 본관 발전기를 돌리면 다리 제어실에 전기가 들어오고, 아치교를 내리면 강 건너 청소부 구역으로 가는 길이 열린다. 오염된 여울과 지하 배수로로도 건널 수 있다.</p>
-      <ul><li>레이드 시간 30분</li><li>적: 밴딧, 청소부(강 건너), 드물게 변이체</li><li>탈출구: 서쪽 검문소, 철도 터널, 부두 보트(강 건너), 화물 엘리베이터(전력 필요)</li></ul>`;
-    wrap.appendChild(card);
+    // 맵 고르기(출격 전). 레이드 안에서는 배수 터널 트랜짓으로 다른 맵으로 넘어갈 수 있다
+    const MAP_INFO = {
+      riverside: { title: '강변 화력발전소', text: '강을 낀 화력발전소 단지. 본관 발전기를 돌리면 다리 제어실에 전기가 들어오고, 아치교를 내리면 강 건너 청소부 구역으로 가는 길이 열린다. 오염된 여울과 지하 배수로로도 건널 수 있다.',
+        list: ['레이드 시간 30분', '적: 밴딧, 청소부(강 건너), 드물게 변이체', '탈출구: 서쪽 검문소, 철도 터널, 부두 보트(강 건너), 화물 엘리베이터(전력 필요)', '트랜짓: 다리 제어실 수문 밸브를 열면 냉각수 배수 터널로 위성도시 지하 변전소에 넘어갈 수 있다(22분에 닫힘)'] },
+      satellite: { title: '원전 위성도시', text: '원자력발전소 옆 소련식 위성도시. 패널 아파트가 안뜰을 두르고, 가운데 광장 밑에 지하 주차장·변전소가 있다. 건물은 계단실과 몇몇 호실만 열려 있고 계단은 중간에서 막힌다. 중앙 타워 위층과 옥상은 변전소에 전기가 들어와야 엘리베이터로 간다.',
+        list: ['레이드 시간 30분', '적: 광신도(타워·병원·경기장 제단), 밴딧(차고·주택·역·백화점), 광장 지하 변이체', '탈출구: 남쪽 검문소, 북쪽 철도 터널, 하천 배수관, 타워 옥상 헬기장(엘리베이터로만)', '변전소 대형 퓨즈는 강변 발전소에 있다: 같은 레이드에 트랜짓으로 들고 와야 한다', '동쪽 가장자리는 낙진 오염 띠'] },
+    };
+    if (!MAP_INFO[this.app.mapId]) this.app.mapId = 'riverside';
+    const pickRow = el('div', 'map-pick'); wrap.appendChild(pickRow);
+    for (const [id, m] of Object.entries(MAP_INFO)) {
+      const c = el('div', `map-card${this.app.mapId === id ? ' sel' : ''}`);
+      c.innerHTML = `<h2>${m.title}${this.app.mapId === id ? ' <small>선택됨</small>' : ''}</h2><p>${m.text}</p><ul>${m.list.map((x) => `<li>${x}</li>`).join('')}</ul>`;
+      c.onclick = () => { this.app.mapId = id; this.p.lastMap = id; this.render(); };
+      pickRow.appendChild(c);
+    }
     const warn = [];
     if (!lo.equip.primary && !lo.equip.secondary) warn.push('총이 없다');
     const meds = findItems(carryGrids(lo), (o) => ITEMS[o.id].type === 'med').length;
@@ -272,7 +283,7 @@ export class Hideout {
       1/2 무기 바꾸기 · F 상호작용(뒤지기, 발전기, 레버) · Tab 인벤토리 · H 빠른 치료 · T 손전등 · O 탈출구·시간 확인 · Esc 일시정지<br>
       삽탄: 인벤토리에서 탄을 탄창 위로 끌어 놓는다. 사격 버튼을 누르면 멈춘다.`;
     wrap.appendChild(keys);
-    const go = el('button', 'go', '출격');
+    const go = el('button', 'go', `출격 — ${MAP_INFO[this.app.mapId].title}`);
     go.onclick = () => this.app.startRaid();
     wrap.appendChild(go);
     wrap.appendChild(this.scavCard());

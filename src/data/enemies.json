@@ -1,5 +1,5 @@
 {
-  "_doc": "팩션별 AI 수치와 장비. 행동 구조(FSM)는 같고 숫자와 성향만 다르다. loadouts[].mods = 총에 단 부품(소음기면 총소리가 작다)",
+  "_doc": "팩션별 AI 수치와 장비. 행동 구조(FSM)는 같고 숫자와 성향만 다르다. loadouts[].mods = 총에 단 부품(소음기면 총소리가 작다). cultist(광신도): fearless = 엄폐를 찾지 않고 제압에 덜 흔들림, chargeRange 안이면 돌격, chantEvery 초마다 찬송(소리로 위치가 드러남), 방사능을 무시한다(오염 구역을 피하지 않음)",
   "factions": {
     "bandit": {
       "name": "밴딧", "color": "#6b5a43", "accent": "#3c3326",
@@ -16,6 +16,21 @@
         { "weight": 1, "weapon": "rifle_ak762", "ammo": "ammo_762_ps", "armor": "vest_c2", "helmet": "helmet_c3" }
       ],
       "lootTable": "body_bandit"
+    },
+    "cultist": {
+      "name": "광신도", "color": "#7d6c55", "accent": "#3e3226",
+      "reaction": 0.55, "aimError": 2.8, "burst": [2, 5], "burstPause": [0.5, 1.1],
+      "walkSpeed": 2.3, "runSpeed": 5.6, "retreatHpFrac": 0.0,
+      "hearsAndSwarms": true, "leash": 110, "grenades": 0, "suppress": false, "holdZone": false,
+      "fearless": true, "chargeRange": 22, "chantEvery": [14, 30], "chantRadius": 55,
+      "barks": { "spot": "정화의 빛이 너를 태우리라!", "hit": "빛이여...!", "search": "낙진이 너를 찾아낸다...", "retreat": "" },
+      "loadouts": [
+        { "weight": 4, "weapon": "shotgun_p12", "ammo": "ammo_12_buck", "armor": null, "helmet": null },
+        { "weight": 3, "weapon": "pistol_pm9", "ammo": "ammo_9_fmj", "armor": null, "helmet": null },
+        { "weight": 3, "weapon": "smg_ks9", "ammo": "ammo_9_fmj", "armor": null, "helmet": null },
+        { "weight": 2, "weapon": "rifle_ak762", "ammo": "ammo_762_ps", "armor": "vest_c2", "helmet": null }
+      ],
+      "lootTable": "body_cultist"
     },
     "cleaner": {
       "name": "청소부", "color": "#1d2226", "accent": "#0d0f11",

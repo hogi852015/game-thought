@@ -32,7 +32,10 @@ export class Enemy {
     this.f = ENEMIES.factions[spec.faction];
     this.home = [spec.pos[0], spec.pos[1]];
     this.patrolRadius = spec.patrolRadius ?? 12;
-    this.pos = [spec.pos[0], raid.col.groundAt(spec.pos[0], spec.pos[1]), spec.pos[1]];
+    // 건물 안 자리는 [x, z, 층 높이] (계단참·복도)
+    this.homeY = spec.pos[2] ?? raid.col.groundAt(spec.pos[0], spec.pos[1]);
+    this.pos = [spec.pos[0], this.homeY + (spec.pos[2] != null ? 0.05 : 0), spec.pos[1]];
+    this.chantT = this.f.chantEvery ? rand(3, this.f.chantEvery[1]) : 0;
     this.vel = [0, 0, 0];
     this.yaw = rand(0, Math.PI * 2);
     this.moveState = { onGround: true };
@@ -123,7 +126,7 @@ export class Enemy {
     const pe = pl.eye(), me = this.eye();
     const dx = pe[0] - me[0], dz = pe[2] - me[2];
     const d = Math.hypot(dx, dz);
-    const dark = raid.inDark(pl.pos[0], pl.pos[2]);
+    const dark = raid.inDark(pl.pos[0], pl.pos[2], pl.pos[1]);
     const range = dark && !pl.flashlight ? AI.sightRangeDark : AI.sightRange * (this.state === 'combat' ? 1.6 : 1);
     let see = false;
     if (d < range) {
@@ -151,9 +154,10 @@ export class Enemy {
   }
   hear(pos, kind, radius) {
     if (this.dead) return;
-    this.heardAt = [pos[0], this.raid.col.groundAt(pos[0], pos[2]), pos[2]]; this.heardTime = this.raid.time;
+    const y = pos[1] ?? this.raid.col.groundAt(pos[0], pos[2]);
+    this.heardAt = [pos[0], y, pos[2]]; this.heardTime = this.raid.time;
     if (kind === 'gunshot' && this.state === 'combat') return;
-    if (kind === 'ally') { this.lastKnown = [pos[0], this.raid.col.groundAt(pos[0], pos[2]), pos[2]]; this.aware = Math.max(this.aware, 0.7); }
+    if (kind === 'ally') { this.lastKnown = [pos[0], y, pos[2]]; this.aware = Math.max(this.aware, 0.7); }
   }
   onHit(fromPos, part, r = null) {
     this.lastHurt = this.raid.time;
@@ -161,7 +165,7 @@ export class Enemy {
     this.flinch = 1;
     this.hitReact(part, r);
     this.aware = Math.max(this.aware, 0.9);
-    this.lastKnown = [fromPos[0], this.raid.col.groundAt(fromPos[0], fromPos[2]), fromPos[2]];
+    this.lastKnown = [fromPos[0], fromPos[1] ?? this.raid.col.groundAt(fromPos[0], fromPos[2]), fromPos[2]];
     if (this.state !== 'combat' && this.state !== 'retreat') this.queued = 'combat';
     if (chance(0.4)) this.bark('hit');
   }
@@ -224,9 +228,10 @@ export class Enemy {
         if (!this.goal || this.arrived()) {
           if (!this.waitT) this.waitT = rand(2, 6);
           this.waitT -= dt;
-          if (this.waitT <= 0) { this.waitT = 0; this.setGoal(this.randomPointNear(this.home, this.patrolRadius)); }
+          if (this.waitT <= 0) { this.waitT = 0; this.setGoal(this.randomPointNear(this.home, this.patrolRadius, this.homeY)); }
         }
         speed = this.f.walkSpeed * 0.7;
+        this.chant(dt);
         break;
       }
       case 'suspicious': {
@@ -239,19 +244,19 @@ export class Enemy {
       case 'combat': speed = this.combat(dt); face = this.lastKnown; break;
       case 'search': {
         if (!this.goal || this.arrived()) {
-          const c = this.lastKnown || this.heardAt || [this.home[0], 0, this.home[1]];
-          this.setGoal(this.stateTime < 4 ? c : this.randomPointNear([c[0], c[2]], 14));
+          const c = this.lastKnown || this.heardAt || [this.home[0], this.homeY, this.home[1]];
+          this.setGoal(this.stateTime < 4 ? c : this.randomPointNear([c[0], c[2]], 14, c[1]));
         }
         speed = this.f.walkSpeed;
-        if (this.f.holdZone && this.outOfLeash(this.goal)) this.setGoal(this.randomPointNear(this.home, this.patrolRadius + 6));
+        if (this.f.holdZone && this.outOfLeash(this.goal)) this.setGoal(this.randomPointNear(this.home, this.patrolRadius + 6, this.homeY));
         break;
       }
-      case 'return': this.setGoalIfNone([this.home[0], 0, this.home[1]]); speed = this.f.walkSpeed; break;
+      case 'return': this.setGoalIfNone([this.home[0], this.homeY, this.home[1]]); speed = this.f.walkSpeed; break;
       case 'retreat': {
         if (!this.goal) {
           const p = raid.player.pos;
           const ax = this.pos[0] - p[0], az = this.pos[2] - p[2], l = Math.hypot(ax, az) || 1;
-          this.setGoal([this.pos[0] + (ax / l) * 30, 0, this.pos[2] + (az / l) * 30]);
+          this.setGoal([this.pos[0] + (ax / l) * 30, this.pos[1], this.pos[2] + (az / l) * 30]);
         }
         speed = this.f.runSpeed;
         break;
@@ -264,6 +269,7 @@ export class Enemy {
   combat(dt) {
     const raid = this.raid, now = raid.time;
     let speed = 0;
+    this.charging = false;
     const lk = this.lastKnown;
     if (this.canSee) {
       this.coverT = Math.max(0, this.coverT - dt);
@@ -271,8 +277,10 @@ export class Enemy {
       if (this.reactT > 0) { this.reactT -= dt; this.aiming = true; }
       else if (this.stunT <= 0) this.shootLogic(dt);
       // 맞고 있으면 엄폐로
-      if (this.damageWindow > 1.2 && !this.coverGoal && raid.time - this.lastCoverSearch > 2) this.findCover();
-      if (this.coverGoal) { speed = this.f.runSpeed; }
+      if (!this.f.fearless && this.damageWindow > 1.2 && !this.coverGoal && raid.time - this.lastCoverSearch > 2) this.findCover();
+      // 광신도: 가까우면 쏘면서 곧장 달려든다
+      if (this.f.chargeRange && this.distToPlayer() < this.f.chargeRange && this.distToPlayer() > 2.5) { this.charging = true; this.setGoalIfFar(lk, 2.5); speed = this.f.runSpeed * 0.85; }
+      else if (this.coverGoal) { speed = this.f.runSpeed; }
       else if (this.distToPlayer() > 35 && !this.f.holdZone) { this.setGoalIfFar(lk, 6); speed = this.f.walkSpeed; }
       else { this.goal = null; this.path = null; this.strafe(dt); }
     } else {
@@ -306,10 +314,9 @@ export class Enemy {
     let best = null, bestD = 1e9;
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2, r = rand(3, 12);
-      const p = [this.pos[0] + Math.cos(a) * r, 0, this.pos[2] + Math.sin(a) * r];
-      const [cx, cz] = raid.nav.toCell(p[0], p[2]);
-      if (!raid.nav.walkable(cx, cz)) continue;
-      if (raid.col.lineClear(pe, [p[0], raid.col.groundAt(p[0], p[2]) + 1.2, p[2]])) continue;
+      const p = [this.pos[0] + Math.cos(a) * r, this.pos[1], this.pos[2] + Math.sin(a) * r];
+      if (!this.walkableAt(p)) continue;
+      if (raid.col.lineClear(pe, [p[0], p[1] + 1.2, p[2]])) continue;
       if (this.f.holdZone && this.outOfLeash(p)) continue;
       const d = r + Math.hypot(p[0] - pe[0], p[2] - pe[2]) * 0.1;
       if (d < bestD) { bestD = d; best = p; }
@@ -372,20 +379,39 @@ export class Enemy {
 
   // ---------- 이동 ----------
   outOfLeash(p) { return p && Math.hypot(p[0] - this.home[0], p[2] - this.home[1]) > this.f.leash; }
-  randomPointNear(c, r) {
+  /** 이 점(같은 층)이 걸을 수 있는 곳인가 */
+  walkableAt(p) {
+    const nav = this.raid.nav;
+    if (nav.walkableAt) return nav.walkableAt(p[0], p[1], p[2]);
+    const [cx, cz] = nav.toCell(p[0], p[2]); return nav.walkable(cx, cz);
+  }
+  /** c=[x,z] 둘레 r 안의 걸을 수 있는 점. y = 그 층 높이(없으면 땅) */
+  randomPointNear(c, r, y = null) {
+    const Y = y ?? this.raid.col.groundAt(c[0], c[1]);
     for (let i = 0; i < 10; i++) {
       const a = rand(0, Math.PI * 2), d = rand(r * 0.3, r);
-      const x = c[0] + Math.cos(a) * d, z = c[1] + Math.sin(a) * d;
-      const [cx, cz] = this.raid.nav.toCell(x, z);
-      if (this.raid.nav.walkable(cx, cz)) return [x, 0, z];
+      const p = [c[0] + Math.cos(a) * d, Y, c[1] + Math.sin(a) * d];
+      if (this.walkableAt(p)) return p;
     }
-    return [c[0], 0, c[1]];
+    return [c[0], Y, c[1]];
+  }
+  /** 광신도 찬송: 순찰 중 가끔. 소리로 위치가 드러난다 */
+  chant(dt) {
+    if (!this.f.chantEvery) return;
+    this.chantT -= dt;
+    if (this.chantT > 0) return;
+    this.chantT = rand(...this.f.chantEvery);
+    playUI('chant', this.eye());
+    if (this.distToPlayer() < 30 && chance(0.5)) this.raid.hud.subtitle(`${this.f.name}: "...빛이 내려와 우리를 씻으리라..."`);
   }
   setGoalIfNone(g) { if (!this.goal) this.setGoal(g); }
   setGoalIfFar(g, d) { if (!this.goal || Math.hypot(this.goal[0] - g[0], this.goal[2] - g[2]) > d) this.setGoal(g); }
   setGoal(g) {
-    this.goal = [g[0], 0, g[2]];
-    this.path = this.raid.nav.findPath(this.pos[0], this.pos[2], g[0], g[2], { maxExpand: 25000, useCost: this.factionId !== 'cultist' });
+    const nav = this.raid.nav, gy = g[1] ?? this.pos[1];
+    this.goal = [g[0], gy, g[2]];
+    const opts = { maxExpand: 25000, useCost: this.factionId !== 'cultist' }; // 광신도는 오염 구역을 피하지 않는다
+    // 경로 점은 [x, z, (층 높이)]. 여러 층이면 계단을 거쳐 간다
+    this.path = nav.findPath3 ? nav.findPath3(this.pos, [g[0], gy, g[2]], opts) : nav.findPath(this.pos[0], this.pos[2], g[0], g[2], opts);
     this.pathI = 1; this.stuckT = 0; this.lastProg = Infinity;
     if (!this.path) { this.repathFails++; if (this.repathFails > AI.repathFailLimit) { this.repathFails = 0; this.goal = null; if (this.state === 'suspicious' || this.state === 'search') this.changeState('return'); } }
     else this.repathFails = 0;
@@ -393,7 +419,7 @@ export class Enemy {
   arrived() { return !this.goal || !this.path || this.pathI >= this.path.length; }
   moveAlongPath(dt, speed, face) {
     let vx = 0, vz = 0;
-    if (this.path && this.pathI < this.path.length && speed > 0 && !(this.state === 'combat' && this.canSee && !this.coverGoal && this.distToPlayer() <= 35)) {
+    if (this.path && this.pathI < this.path.length && speed > 0 && !(this.state === 'combat' && this.canSee && !this.coverGoal && !this.charging && this.distToPlayer() <= 35)) {
       const wp = this.path[this.pathI];
       const dx = wp[0] - this.pos[0], dz = wp[1] - this.pos[2], d = Math.hypot(dx, dz);
       if (d < Math.max(0.6, speed * dt * 1.5)) { this.pathI++; this.lastProg = Infinity; }

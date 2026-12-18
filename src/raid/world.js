@@ -169,6 +169,7 @@ export function buildWorld(scene, map, boxes, terrain = null) {
   const geos = [];
   for (const b of boxes) {
     if (b.visible === false) continue;
+    if (b.mat === 'fence') continue; // 철조망은 아래에서 비쳐 보이게 따로 그린다
     const col = b.color || MAT_COLORS[b.mat] || '#808080';
     geos.push(boxGeo(b.min, b.max, col));
   }
@@ -176,6 +177,39 @@ export function buildWorld(scene, map, boxes, terrain = null) {
   const staticMesh = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, map: wallTex }));
   staticMesh.castShadow = true; staticMesh.receiveShadow = true;
   scene.add(staticMesh);
+
+  // 철조망: 총알과 시야가 통과하므로(shot:false) 실제로 비쳐 보이는 그물 + 기둥으로 그린다
+  const fences = boxes.filter((b) => b.mat === 'fence' && b.visible !== false);
+  if (fences.length) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d');
+    x.strokeStyle = '#c4c8ca'; x.lineWidth = 7;
+    x.beginPath(); x.moveTo(0, 0); x.lineTo(64, 64); x.moveTo(64, 0); x.lineTo(0, 64); x.stroke();
+    x.strokeRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace;
+    const meshMat = new THREE.MeshStandardMaterial({ map: tex, alphaMap: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.5, color: '#b8bcbe' });
+    const meshGeos = [], postGeos = [];
+    for (const b of fences) {
+      const along = b.max[0] - b.min[0] >= b.max[2] - b.min[2];
+      const len = along ? b.max[0] - b.min[0] : b.max[2] - b.min[2], h = b.max[1] - b.min[1];
+      const cx = (b.min[0] + b.max[0]) / 2, cz = (b.min[2] + b.max[2]) / 2;
+      const g = new THREE.PlaneGeometry(len, h);
+      const uv = g.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * len / 0.25, uv.getY(i) * h / 0.25); // 25cm 그물코
+      if (!along) g.rotateY(Math.PI / 2);
+      g.translate(cx, b.min[1] + h / 2, cz);
+      meshGeos.push(g);
+      const n = Math.max(1, Math.round(len / 3));
+      for (let k = 0; k <= n; k++) {
+        const u = -len / 2 + (len * k) / n;
+        if (k === 0) postGeos.push(boxGeo([b.min[0] - 0.02, b.max[1], b.min[2] - 0.02], [b.max[0] + 0.02, b.max[1] + 0.06, b.max[2] + 0.02], '#4d5254', 0)); // 윗 난간
+        postGeos.push(boxGeo([cx + (along ? u : 0) - 0.05, b.min[1], cz + (along ? 0 : u) - 0.05], [cx + (along ? u : 0) + 0.05, b.max[1] + 0.1, cz + (along ? 0 : u) + 0.05], '#4d5254', 0));
+      }
+    }
+    const fm = new THREE.Mesh(mergeGeometries(meshGeos), meshMat); fm.castShadow = true;
+    const pm = new THREE.Mesh(mergeGeometries(postGeos), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })); pm.castShadow = true;
+    scene.add(fm, pm);
+  }
 
   // 냉각탑
   for (const t of map.landmarks) {

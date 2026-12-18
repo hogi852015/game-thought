@@ -1,5 +1,5 @@
 {
-  "_doc": "팩션별 AI 수치와 장비. 행동 구조(FSM)는 같고 숫자와 성향만 다르다",
+  "_doc": "팩션별 AI 수치와 장비. 행동 구조(FSM)는 같고 숫자와 성향만 다르다. loadouts[].mods = 총에 단 부품(소음기면 총소리가 작다)",
   "factions": {
     "bandit": {
       "name": "밴딧", "color": "#6b5a43", "accent": "#3c3326",
@@ -10,6 +10,8 @@
       "loadouts": [
         { "weight": 5, "weapon": "pistol_pm9", "ammo": "ammo_9_fmj", "armor": null, "helmet": null },
         { "weight": 4, "weapon": "shotgun_p12", "ammo": "ammo_12_buck", "armor": null, "helmet": null },
+        { "weight": 3, "weapon": "smg_ks9", "ammo": "ammo_9_fmj", "armor": null, "helmet": null },
+        { "weight": 1, "weapon": "rifle_m91", "ammo": "ammo_54r_lps", "armor": null, "helmet": null },
         { "weight": 3, "weapon": "rifle_ak762", "ammo": "ammo_762_ps", "armor": "vest_c2", "helmet": null },
         { "weight": 1, "weapon": "rifle_ak762", "ammo": "ammo_762_ps", "armor": "vest_c2", "helmet": "helmet_c3" }
       ],
@@ -23,7 +25,8 @@
       "barks": { "spot": "접촉!", "hit": "피격!", "search": "구역 수색.", "retreat": "" },
       "loadouts": [
         { "weight": 3, "weapon": "rifle_ak762", "ammo": "ammo_762_bp", "armor": "vest_c4", "helmet": "helmet_c4" },
-        { "weight": 2, "weapon": "rifle_ak762", "ammo": "ammo_762_ps", "armor": "vest_c5", "helmet": "helmet_c4" },
+        { "weight": 2, "weapon": "rifle_ak762", "ammo": "ammo_762_ps", "armor": "vest_c5", "helmet": "helmet_c4", "mods": ["muzzle_sup762", "scope_dot"] },
+        { "weight": 1, "weapon": "rifle_m91", "ammo": "ammo_54r_ap", "armor": "vest_c4", "helmet": "helmet_c4", "mods": ["scope_4x"] },
         { "weight": 1, "weapon": "shotgun_p12", "ammo": "ammo_12_slug", "armor": "vest_c4", "helmet": "helmet_c3" }
       ],
       "lootTable": "body_cleaner"

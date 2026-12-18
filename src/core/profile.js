@@ -11,7 +11,7 @@ export function newProfile() {
     stash: makeGrid(BAL.player.stash.w, BAL.player.stash.h),
     loadout: newLoadout('alpha'),
     secureTier: 'alpha',
-    rep: { neutral: 0, doctor: 0, technician: 0 },
+    rep: { neutral: 0, doctor: 0, technician: 0, gunsmith: 0 },
     quests: {},
     dose: 0,
     health: null,

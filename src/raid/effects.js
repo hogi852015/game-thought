@@ -26,6 +26,19 @@ export class Effects {
     const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), new THREE.Vector3(...b)]);
     const l = new THREE.Line(g, this.tracerMat.clone()); this.add(l, 0.06, (o, f) => { o.material.opacity = 0.6 * (1 - f); });
   }
+  /** 날아가는 예광 꼬리(투사체 탄을 따라간다) */
+  streak() {
+    const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+    const l = new THREE.Line(g, this.tracerMat.clone()); l.frustumCulled = false; l.visible = false;
+    this.scene.add(l);
+    return l;
+  }
+  setStreak(l, head, tail, done) {
+    if (done) { this.scene.remove(l); l.geometry.dispose(); l.material.dispose(); return; }
+    const a = l.geometry.attributes.position;
+    a.setXYZ(0, head[0], head[1], head[2]); a.setXYZ(1, tail[0], tail[1], tail[2]); a.needsUpdate = true;
+    l.visible = true;
+  }
   impact(p, normal, mat) {
     const col = mat === 'blood' ? '#5a0f0a' : mat === 'water' ? '#8fa6a0' : '#8a8270';
     for (let i = 0; i < (mat === 'blood' ? 6 : 4); i++) {

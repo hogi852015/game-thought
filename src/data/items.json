@@ -131,6 +131,207 @@
    "caliber": "12ga"
   },
   {
+   "id": "smg_ks9",
+   "name": "KS-9 기관단총",
+   "short": "KS-9",
+   "type": "weapon",
+   "slot": "primary",
+   "w": 3,
+   "h": 2,
+   "weight": 2.6,
+   "price": 32000
+  },
+  {
+   "id": "rifle_m91",
+   "name": "M-91 볼트액션 소총",
+   "short": "M-91",
+   "type": "weapon",
+   "slot": "primary",
+   "w": 5,
+   "h": 1,
+   "weight": 4.0,
+   "price": 38000
+  },
+  {
+   "id": "mag_ks30",
+   "name": "KS-9 탄창 (30발)",
+   "short": "KS 탄창",
+   "type": "mag",
+   "w": 1,
+   "h": 2,
+   "weight": 0.2,
+   "price": 2500,
+   "capacity": 30,
+   "caliber": "9mm"
+  },
+  {
+   "id": "mag_ak45",
+   "name": "AK 장탄창 (45발)",
+   "short": "AK 45",
+   "type": "mag",
+   "w": 1,
+   "h": 3,
+   "weight": 0.5,
+   "price": 9000,
+   "capacity": 45,
+   "caliber": "7.62",
+   "adsTimeAdd": 0.05
+  },
+  {
+   "id": "ammo_54r_lps",
+   "name": "7.62×54R 일반탄 LPS",
+   "short": "54R LPS",
+   "type": "ammo",
+   "w": 1,
+   "h": 1,
+   "weight": 0.022,
+   "price": 260,
+   "stack": 40,
+   "caliber": "7.62x54R"
+  },
+  {
+   "id": "ammo_54r_ap",
+   "name": "7.62×54R 철갑탄",
+   "short": "54R AP",
+   "type": "ammo",
+   "w": 1,
+   "h": 1,
+   "weight": 0.022,
+   "price": 900,
+   "stack": 40,
+   "caliber": "7.62x54R"
+  },
+  {
+   "id": "scope_dot",
+   "name": "콜리메이터 점 조준경",
+   "short": "점 조준경",
+   "type": "mod",
+   "w": 1,
+   "h": 1,
+   "weight": 0.2,
+   "price": 9000
+  },
+  {
+   "id": "scope_4x",
+   "name": "PO-4 4배율 조준경",
+   "short": "4배율",
+   "type": "mod",
+   "w": 2,
+   "h": 1,
+   "weight": 0.6,
+   "price": 26000
+  },
+  {
+   "id": "muzzle_sup9",
+   "name": "9mm 소음기",
+   "short": "9 소음기",
+   "type": "mod",
+   "w": 2,
+   "h": 1,
+   "weight": 0.3,
+   "price": 18000
+  },
+  {
+   "id": "muzzle_sup762",
+   "name": "7.62 소음기",
+   "short": "AK 소음기",
+   "type": "mod",
+   "w": 2,
+   "h": 1,
+   "weight": 0.5,
+   "price": 32000
+  },
+  {
+   "id": "muzzle_sup54r",
+   "name": "7.62×54R 소음기",
+   "short": "M-91 소음기",
+   "type": "mod",
+   "w": 2,
+   "h": 1,
+   "weight": 0.6,
+   "price": 40000
+  },
+  {
+   "id": "muzzle_fh762",
+   "name": "AK 소염기",
+   "short": "소염기",
+   "type": "mod",
+   "w": 1,
+   "h": 1,
+   "weight": 0.1,
+   "price": 4000
+  },
+  {
+   "id": "muzzle_brake762",
+   "name": "AK 제퇴기",
+   "short": "제퇴기",
+   "type": "mod",
+   "w": 1,
+   "h": 1,
+   "weight": 0.15,
+   "price": 9000
+  },
+  {
+   "id": "stock_ak_fold",
+   "name": "AK 접이식 개머리판",
+   "short": "접이식",
+   "type": "mod",
+   "w": 2,
+   "h": 1,
+   "weight": 0.3,
+   "price": 6000
+  },
+  {
+   "id": "stock_ak_heavy",
+   "name": "AK 전술 개머리판",
+   "short": "전술 개머리",
+   "type": "mod",
+   "w": 2,
+   "h": 1,
+   "weight": 0.7,
+   "price": 15000
+  },
+  {
+   "id": "stock_ks9",
+   "name": "KS-9 개머리판",
+   "short": "KS 개머리",
+   "type": "mod",
+   "w": 2,
+   "h": 1,
+   "weight": 0.4,
+   "price": 8000
+  },
+  {
+   "id": "stock_m91_sniper",
+   "name": "M-91 저격 개머리판",
+   "short": "저격 개머리",
+   "type": "mod",
+   "w": 2,
+   "h": 1,
+   "weight": 0.9,
+   "price": 22000
+  },
+  {
+   "id": "grip_vert",
+   "name": "수직 손잡이",
+   "short": "수직 손잡이",
+   "type": "mod",
+   "w": 1,
+   "h": 1,
+   "weight": 0.15,
+   "price": 5000
+  },
+  {
+   "id": "grip_angled",
+   "name": "각진 손잡이",
+   "short": "각진 손잡이",
+   "type": "mod",
+   "w": 1,
+   "h": 1,
+   "weight": 0.1,
+   "price": 7000
+  },
+  {
    "id": "vest_c2",
    "name": "경찰 방탄조끼 (2등급)",
    "short": "조끼2",

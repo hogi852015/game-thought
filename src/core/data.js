@@ -2,6 +2,7 @@
 import itemsJson from '../data/items.json' with { type: 'json' };
 import weaponsJson from '../data/weapons.json' with { type: 'json' };
 import ammoJson from '../data/ammo.json' with { type: 'json' };
+import modsJson from '../data/mods.json' with { type: 'json' };
 import balanceJson from '../data/balance.json' with { type: 'json' };
 import enemiesJson from '../data/enemies.json' with { type: 'json' };
 import lootJson from '../data/loot_tables.json' with { type: 'json' };
@@ -12,6 +13,7 @@ import mapRiverside from '../data/map_riverside.json' with { type: 'json' };
 export const ITEMS = Object.fromEntries(itemsJson.items.map((i) => [i.id, i]));
 export const WEAPONS = weaponsJson.weapons;
 export const AMMO = ammoJson.ammo;
+export const MODS = modsJson.mods;
 export const BAL = balanceJson;
 export const ENEMIES = enemiesJson;
 export const LOOT = lootJson.containers;

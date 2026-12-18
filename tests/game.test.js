@@ -229,7 +229,8 @@ test('퀘스트 데이터: 아이템·장소·팩션이 실제로 있다', () =>
   for (const q of QUESTS) for (const o of q.objectives) {
     if (o.type === 'handover') assert.ok(ITEMS[o.item], `${q.id} ${o.item}`);
     if (o.type === 'visit') assert.ok(spots.has(o.spot), `${q.id} ${o.spot}`);
-    if (o.type === 'kill') assert.ok(['bandit', 'cleaner', 'monster'].includes(o.faction), q.id);
+    if (o.type === 'kill') assert.ok(['bandit', 'cleaner', 'monster', 'any'].includes(o.faction), q.id);
+    if (o.weapon) assert.ok(WEAPONS[o.weapon], `${q.id} ${o.weapon}`);
   }
 });
 
@@ -359,4 +360,119 @@ test('숨참기: 4초 참으면 숨이 터지고(스태미나 소모), Shift 를
   assert.ok(b.holding, '숨이 돌아오면 다시 참는다');
   step(false, 0.1);
   assert.equal(events.at(-1), 'release');
+});
+
+// ---------- C 묶음: 탄도·영점·개조·총포공 ----------
+import { dropAt, flightTime, velocityAt, pointOfImpact, zeroAngle, speedFactor, flatTable } from '../src/sim/ballistics.js';
+import { weaponStats, modFits, weaponSlots, installMod, nextZero } from '../src/sim/mods.js';
+import { matches } from '../src/sim/quests.js';
+import { AMMO, MODS } from '../src/core/data.js';
+
+test('낙차는 탄약 데이터(초속·무게·탄도계수)로만 정해진다: 실제 탄도표와 비슷한 범위', () => {
+  // 수평 사격 100m 낙차: 9mm 권총탄 약 40~50cm, 7.62×39 약 10~13cm, 7.62×54R 약 7~10cm
+  const d9 = dropAt('ammo_9_fmj', 100), dps = dropAt('ammo_762_ps', 100), d54 = dropAt('ammo_54r_lps', 100);
+  assert.ok(d9 > 0.38 && d9 < 0.52, `9mm ${d9}`);
+  assert.ok(dps > 0.09 && dps < 0.14, `PS ${dps}`);
+  assert.ok(d54 > 0.06 && d54 < 0.11, `54R ${d54}`);
+  // 7.62×54R 100m 영점이면 300m에서 약 45~65cm 아래
+  const poi = pointOfImpact('ammo_54r_lps', 100, 300);
+  assert.ok(poi < -0.45 && poi > -0.65, `54R 300m ${poi}`);
+  // 영점 거리에서는 조준점에 맞는다
+  for (const z of [100, 200, 300]) assert.ok(Math.abs(pointOfImpact('ammo_54r_lps', z, z)) < 0.01, `zero ${z}`);
+});
+
+test('같은 9mm라도 총열이 긴 SMG가 덜 떨어지고, 9mm 철갑탄은 가벼워 일반탄과 다르게 날아간다', () => {
+  const pistol = WEAPONS.pistol_pm9.velocityMul, smg = WEAPONS.smg_ks9.velocityMul;
+  assert.ok(dropAt('ammo_9_fmj', 100, smg) < dropAt('ammo_9_fmj', 100, pistol));
+  assert.notEqual(dropAt('ammo_9_ap', 150).toFixed(3), dropAt('ammo_9_fmj', 150).toFixed(3));
+  // 총 종류로 정한 낙차 값은 데이터 어디에도 없다
+  for (const w of Object.values(WEAPONS)) assert.equal(w.drop, undefined);
+  for (const a of Object.values(AMMO)) for (const k of ['velocity', 'mass', 'bc']) assert.ok(a[k] > 0, k);
+});
+
+test('탄은 날아가며 느려지고, 느려진 만큼 피해·관통력이 줄어든다', () => {
+  assert.ok(velocityAt('ammo_762_ps', 300) < velocityAt('ammo_762_ps', 50));
+  assert.ok(flightTime('ammo_54r_lps', 300) > 0.35 && flightTime('ammo_54r_lps', 300) < 0.5);
+  const k = speedFactor('ammo_762_ps', velocityAt('ammo_762_ps', 300));
+  const near = resolveHit({ ammoId: 'ammo_762_ps', part: 'thorax', armorInst: null, speedK: 1, rng: () => 0.99 });
+  const far = resolveHit({ ammoId: 'ammo_762_ps', part: 'thorax', armorInst: null, speedK: k, rng: () => 0.99 });
+  assert.ok(far.damage < near.damage && far.damage > near.damage * 0.5);
+  // 벅샷 알갱이는 공기저항이 커서 50m에서 이미 크게 느려진다
+  assert.ok(velocityAt('ammo_12_buck', 50) < AMMO.ammo_12_buck.velocity * 0.8);
+});
+
+test('부품은 고정 수치만 바꾼다: 개머리판·손잡이는 반동 패턴을 줄이고, 소음기는 소리 반경을 줄인다', () => {
+  const ak = newItem('rifle_ak762');
+  const base = weaponStats(ak);
+  assert.deepEqual(base.recoilMul, [1, 1]);
+  installMod(ak, 'stock', newItem('stock_ak_heavy'));
+  installMod(ak, 'grip', newItem('grip_vert'));
+  const st = weaponStats(ak);
+  assert.ok(st.recoilMul[0] < 0.75 && st.recoilMul[1] < 0.8);
+  assert.deepEqual(weaponStats(ak), st, '같은 부품이면 늘 같은 값(무작위 없음)');
+  installMod(ak, 'muzzle', newItem('muzzle_sup762'));
+  assert.ok(weaponStats(ak).soundRadius < base.soundRadius * 0.5);
+  assert.equal(weaponStats(ak).suppressed, true);
+  // 퍼짐 값은 부품이 건드리지 않는다
+  for (const m of Object.values(MODS)) assert.equal(m.spread, undefined);
+});
+
+test('조준경이 있어야 영점을 바꾼다(100→200→300m), 아이언사이트는 고정', () => {
+  const ak = newItem('rifle_ak762');
+  assert.equal(weaponStats(ak).zeroable, false);
+  assert.equal(weaponStats(ak).zero, WEAPONS.rifle_ak762.zero);
+  installMod(ak, 'scope', newItem('scope_4x'));
+  const st = weaponStats(ak);
+  assert.equal(st.zeroable, true); assert.equal(st.zoom, 4); assert.equal(st.zero, 100);
+  assert.equal(nextZero(ak), 200); assert.equal(nextZero(ak), 300); assert.equal(nextZero(ak), 100);
+  assert.ok(zeroAngle('ammo_762_ps', 300) > zeroAngle('ammo_762_ps', 100));
+});
+
+test('개조 데이터: 칸에 든 부품·탄창이 모두 있고, 레이드 중엔 조준경·총구만', () => {
+  for (const [wid, w] of Object.entries(WEAPONS)) {
+    for (const [slot, list] of Object.entries(w.slots || {})) for (const m of list) {
+      assert.ok(MODS[m] && ITEMS[m]?.type === 'mod', `${wid} ${m}`);
+      assert.equal(MODS[m].slot, slot, `${m} 칸`);
+      assert.ok(modFits(wid, slot, m));
+    }
+    for (const m of w.mags || []) assert.equal(ITEMS[m].caliber, w.caliber, `${wid} ${m}`);
+    for (const a of w.ammo) assert.equal(ITEMS[a].caliber, w.caliber, `${wid} ${a}`);
+  }
+  assert.ok(!modFits('pistol_pm9', 'scope', 'scope_4x'));
+  assert.deepEqual(BAL.mods.raidSlots, ['scope', 'muzzle']);
+  assert.ok(weaponSlots('rifle_ak762').includes('magazine'));
+  assert.ok(!weaponSlots('rifle_m91').includes('magazine'), '볼트액션은 내장 탄창');
+});
+
+test('새 총: 볼트액션은 5발 내장·노리쇠 약 1초, SMG는 분당 800·30발이고 권총탄을 같이 쓴다', () => {
+  const m = WEAPONS.rifle_m91, s = WEAPONS.smg_ks9;
+  assert.equal(m.mode, 'bolt'); assert.equal(m.mag, 5); assert.equal(m.magItem, null);
+  assert.ok(Math.abs(60 / m.rpm - 1) < 0.15);
+  assert.equal(s.rpm, 800); assert.equal(ITEMS[s.magItem].capacity, 30);
+  assert.deepEqual(s.ammo, WEAPONS.pistol_pm9.ammo);
+});
+
+test('처치 조건: 거리·총·소음기 조건은 플레이어 탄 정보가 맞을 때만 오른다', () => {
+  const far = { type: 'kill', faction: 'any', minDist: 100, count: 1 };
+  assert.equal(matches(far, 'kill', 'bandit', { dist: 150 }), true);
+  assert.equal(matches(far, 'kill', 'cleaner', { dist: 60 }), false);
+  assert.equal(matches(far, 'kill', 'bandit', null), false);
+  const bolt = { type: 'kill', faction: 'cleaner', weapon: 'rifle_m91', count: 1 };
+  assert.equal(matches(bolt, 'kill', 'cleaner', { dist: 30, weaponId: 'rifle_m91' }), true);
+  assert.equal(matches(bolt, 'kill', 'cleaner', { dist: 30, weaponId: 'rifle_ak762' }), false);
+  const quiet = { type: 'kill', faction: 'bandit', suppressed: true, count: 1 };
+  assert.equal(matches(quiet, 'kill', 'bandit', { suppressed: false }), false);
+  assert.equal(matches(quiet, 'kill', 'bandit', { suppressed: true }), true);
+});
+
+test('총포공: 퀘스트 5개, 다 끝내면 신뢰 레벨 3, 파는 물건이 모두 있다', () => {
+  const chain = QUESTS.filter((q) => q.trader === 'gunsmith');
+  assert.equal(chain.length, 5);
+  const rep = chain.reduce((s, q) => s + q.rewards.rep, 0);
+  assert.equal(traderLevel({ rep: { gunsmith: rep } }, 'gunsmith', TRADERS.levels), 3);
+  for (const [id] of TRADERS.traders.gunsmith.sells) assert.ok(ITEMS[id], id);
+});
+
+test('낙차 표는 한 번만 만든다(같은 탄·총열이면 캐시)', () => {
+  assert.equal(flatTable('ammo_9_fmj', 1), flatTable('ammo_9_fmj', 1));
 });

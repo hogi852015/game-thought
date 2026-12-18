@@ -15,9 +15,10 @@ import { resolveHit, armorForPart } from '../sim/combat.js';
 import { stepBullet, muzzleVelocity, speedFactor, STEP } from '../sim/ballistics.js';
 import { rollLoot } from '../sim/loot.js';
 import { rollLayout } from '../sim/layout.js';
-import { makeGrid, autoInsert, carryGrids, consumeItem, countItem, newLoadout } from '../sim/inventory.js';
+import { makeGrid, autoInsert, carryGrids, consumeItem, countItem, newLoadout, newItem } from '../sim/inventory.js';
 import { notifyQuests, activeVisitSpots } from '../sim/quests.js';
 import { saveProfile } from '../core/profile.js';
+import { lockInfo, findKey, useKey, kickDoor, usesLeft, lockedRoomAt } from '../sim/locks.js';
 import { setListener, playHit, playUI, playStep, startLoop, loopGainFor, updateGeiger, playWhiz } from '../core/audio.js';
 import { rand, chance, pickWeighted } from '../core/rng.js';
 
@@ -67,6 +68,14 @@ export class Raid {
     this.nav = new MultiNav(this.map, this.terrain);
     this.rebuildNav();
     this.world = buildWorld(this.scene, this.map, this.boxes, this.terrain);
+    // 잠긴 문: 닫힌 문짝 상자는 이동·총알·시야·길찾기를 막는다. 열면 그 판 동안 열려 있다
+    this.openLocks = new Set();
+    this.doors = this.world.doors.map((w) => {
+      const b = w.box, dr = b.door;
+      const mid = (dr.a + dr.b) / 2;
+      return { kind: 'door', box: b, lock: lockInfo(this.map, b.lock), kicks: 0, open: false, w, anim: 0, wobbleT: 0,
+        center: dr.horizontal ? [mid, 1.2, dr.fixed] : [dr.fixed, 1.2, mid] };
+    });
 
     // 손전등
     this.flashlight = new THREE.SpotLight('#fff4dd', 0, 38, deg(24), 0.45, 1.4);
@@ -76,9 +85,11 @@ export class Raid {
     // 상자(루트는 처음 열 때가 아니라 시작할 때 굴린다)
     this.lootables = this.map.containers.map((c, i) => {
       const [w, h, d, y] = CONTAINER_SIZES[c.type] || [1, 1, 1, 0];
-      return { kind: 'container', type: c.type, name: LOOT[c.type].name, pos: [c.pos[0], (c.pos[1] || 0) + y + h / 2, c.pos[2]], grid: rollLoot(c.type, c.bonusRolls || 0), searched: false, search: LOOT[c.type].search, mesh: this.world.containerMeshes[i] };
+      return { kind: 'container', type: c.type, name: LOOT[c.type].name, pos: [c.pos[0], (c.pos[1] || 0) + y + h / 2, c.pos[2]], grid: rollLoot(c.type, c.bonusRolls || 0), searched: false, search: LOOT[c.type].search, mesh: this.world.containerMeshes[i],
+        lock: c.lock ? lockInfo(this.map, c.lock) : null, unlocked: !c.lock, inRoom: lockedRoomAt(this.map, c.pos[0], c.pos[2]) };
     });
     this.groundPiles = [];
+    this.placeQuestItems();
     if (scav) this.lootEarlier();
 
     const arrive = carry && this.map.transitArrivals?.[carry.arrive];
@@ -111,15 +122,11 @@ export class Raid {
     // 넘어온 터널에서 물 흐르는 소리
     this.transitLoops = this.interactables.filter((i) => i.kind === 'transit').map((t) => ({ t, loop: this.sluiceOpen ? startLoop('water', [t.pos[0], t.pos[1] + 1, t.pos[2]]) : null }));
   }
-  /** 길찾기 격자를 다시 만든다(문이 열리거나 다리가 내려왔을 때) */
-  rebuildNav() {
-    this.nav.build(this.boxes);
-    for (const z of this.map.radZones) this.nav.addCostCircle(z.pos[0], z.pos[1], z.radius, z.rate * 2);
-  }
 
   /** 늦게 들어가면 다른 누군가가 이미 상자 몇 개를 털어 갔다 */
   lootEarlier() {
     for (const l of this.lootables) {
+      if (l.lock || l.inRoom) continue; // 잠긴 곳은 아무도 못 들어갔다
       if (!chance(BAL.scav.lootedContainerFrac)) continue;
       l.searched = true;
       // 값나가는 것부터 가져갔다
@@ -408,7 +415,7 @@ export class Raid {
 
   dropOnGround(inst, note) {
     const p = this.player.pos;
-    let pile = this.groundPiles.find((g) => Math.hypot(g.pos[0] - p[0], g.pos[2] - p[2]) < 1.8);
+    let pile = this.groundPiles.find((g) => !g.label && Math.hypot(g.pos[0] - p[0], g.pos[2] - p[2]) < 1.8);
     if (!pile) {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.15, 0.25), new THREE.MeshStandardMaterial({ color: '#4a4336' }));
       mesh.position.set(p[0] + Math.sin(this.player.yaw) * -0.6, p[1] + 0.08, p[2] + Math.cos(this.player.yaw) * -0.6);
@@ -425,8 +432,12 @@ export class Raid {
   // ---------- 상호작용 ----------
   candidates() {
     const out = [];
-    for (const l of this.lootables) out.push({ pos: l.pos, ref: l, label: l.searched ? `${l.name} 열기` : `${l.name} 뒤지기` });
-    for (const g of this.groundPiles) if (g.grid.items.length) out.push({ pos: g.pos, ref: g, label: '바닥에 떨어진 물건' });
+    for (const l of this.lootables) out.push({ pos: l.pos, ref: l, label: l.unlocked ? (l.searched ? `${l.name} 열기` : `${l.name} 뒤지기`) : this.lockLabel(l.lock, `잠긴 ${l.name}`, null) });
+    for (const g of this.groundPiles) {
+      if (g.grid.items.length) out.push({ pos: g.pos, ref: g, label: g.label || '바닥에 떨어진 물건' });
+      else if (g.label && g.mesh.visible) g.mesh.visible = false; // 퀘스트 물건을 집어 갔다
+    }
+    for (const d of this.doors) if (!d.open) out.push({ pos: d.center, ref: d, label: this.lockLabel(d.lock, `잠긴 문 (${d.lock.name})`, '발로 차기') });
     for (const e of this.enemies) if (e.dead && e.lootGrid) out.push({ pos: [e.pos[0], e.pos[1] + 0.3, e.pos[2]], ref: e, label: `${e.f.name} 시체 뒤지기`, body: true });
     for (const m of this.monsters) if (m.dead && m.lootGrid) out.push({ pos: [m.pos[0], m.pos[1] + 0.4, m.pos[2]], ref: m, label: '변이체 사체 뒤지기', body: true });
     for (const it of this.interactables) {
@@ -460,6 +471,8 @@ export class Raid {
   interact() {
     const c = this.focus; if (!c) return;
     const p = this.player, r = c.ref;
+    if (r.kind === 'door') return this.useDoor(r);
+    if (r.kind === 'container' && !r.unlocked) return this.unlockContainer(r);
     if (r.kind === 'container' || r.kind === 'ground' || c.body) {
       const lootTarget = { name: c.body ? (r.f ? `${r.f.name} 시체` : '변이체 사체') : r.name, grid: r.grid || r.lootGrid };
       if (r.searched || r.kind === 'ground') { this.ui.openInventory(lootTarget); playUI('rustle'); return; }
@@ -620,6 +633,95 @@ export class Raid {
   }
   questNotes(list) { for (const n of list) this.hud.note(`퀘스트: ${n}`, 6); }
 
+  // ---------- 열쇠·잠긴 문·금고 ----------
+  keyGrids() { return carryGrids(this.loadout, { includeSecure: true }); }
+  /** 맞는 열쇠가 있으면 '열쇠로 열기 (남은 n회)', 없으면 noKey(문은 누구나 차 볼 수 있다: 생김새로만 구분하고 글자로는 안 알려 준다) */
+  lockLabel(lock, title, noKey) {
+    const k = findKey(this.keyGrids(), lock.key);
+    if (k) return `${title} — 열쇠로 열기 (남은 ${usesLeft(k.inst)}회)`;
+    return noKey ? `${title} — ${noKey}` : `${title} — 열쇠가 필요하다`;
+  }
+  /** 열쇠를 한 번 쓴다 (손에 쥐고 돌리는 동안 멈춰 있어야 한다) */
+  withKey(lock, pos, onOpen) {
+    const p = this.player;
+    if (!findKey(this.keyGrids(), lock.key)) return false;
+    playUI('keys', pos);
+    p.startAction({ name: '열쇠로 여는 중', dur: BAL.doors.unlockSeconds, moveMul: 0, anchor: [...p.pos], onDone: () => {
+      const r = useKey(this.keyGrids(), lock.key);
+      if (!r) return;
+      this.emitSound(pos, BAL.sounds.doorUnlock, 'search', 'player');
+      this.hud.note(r.broke ? `${r.name}: 마지막으로 쓰고 부러졌다` : `${r.name}: 남은 사용 ${r.left}회`, 4);
+      onOpen();
+      this.ui.refresh?.();
+    } });
+    return true;
+  }
+  unlockContainer(l) {
+    if (this.withKey(l.lock, l.pos, () => { l.unlocked = true; playUI('clank', l.pos); })) return;
+    playUI('click', l.pos);
+    this.hud.note(`잠겨 있다. ${ITEMS[l.lock.key].name}이(가) 있어야 연다`);
+  }
+  useDoor(d) {
+    if (d.open) return;
+    if (this.withKey(d.lock, d.center, () => this.openDoor(d, 'key'))) return;
+    const p = this.player;
+    p.startAction({ name: '문 차기', dur: BAL.doors.kickSeconds, moveMul: 0, anchor: [...p.pos], onDone: () => this.kick(d) });
+  }
+  /** 발로 차기: 낡은 나무·녹슨 철판 문은 정해진 횟수를 차면 열린다. 철문은 꿈쩍 안 한다. 어느 쪽이든 멀리까지 들린다 */
+  kick(d) {
+    const r = kickDoor(d, d.lock);
+    const p = this.player;
+    p.stamina = Math.max(0, p.stamina - BAL.doors.kickStamina);
+    this.effects.shake(r.kickable ? 0.3 : 0.2);
+    d.wobbleT = 0.35;
+    this.emitSound(d.center, r.kickable ? BAL.sounds.doorKick : BAL.sounds.doorKickSteel, 'gunshot', 'player');
+    if (r.opened) { playUI('doorBreak', d.center); this.openDoor(d, 'kick'); this.hud.note('문이 부서지며 열렸다 — 소리가 멀리까지 퍼졌다', 4); return; }
+    playUI(r.kickable ? 'kick' : 'kickSteel', d.center);
+    this.hud.note(r.kickable ? '문이 덜컹거린다' : '꿈쩍도 하지 않는다', 3);
+  }
+  openDoor(d, how) {
+    d.open = true; d.how = how; d.anim = 0;
+    d.box.disabled = true;
+    this.openLocks.add(d.lock.id);
+    if (how === 'key') playUI('doorOpen', d.center);
+    this.rebuildNav();
+  }
+  /** 길찾기 격자를 지금 맵 상태(다리·열린 문)로 다시 만든다 */
+  rebuildNav() {
+    this.nav.build(this.boxes);
+    this.nav.cost.fill(1);
+    for (const z of this.map.radZones) this.nav.addCostCircle(z.pos[0], z.pos[1], z.radius, z.rate * 2);
+  }
+  updateDoors(dt) {
+    for (const d of this.doors) {
+      if (d.open && d.anim < 1) {
+        d.anim = Math.min(1, d.anim + dt / (d.how === 'kick' ? 0.22 : BAL.doors.openSeconds));
+        const k = d.how === 'kick' ? 1 - (1 - d.anim) ** 3 : d.anim * d.anim * (3 - 2 * d.anim);
+        d.w.setOpen(k);
+      } else if (!d.open && d.wobbleT > 0) {
+        d.wobbleT = Math.max(0, d.wobbleT - dt);
+        // 찰 때 문짝이 문틀 안에서 살짝 덜컹 (철문은 거의 안 움직인다)
+        const amp = d.lock.kicks ? 0.05 : 0.008;
+        d.w.wobble(Math.sin(d.wobbleT * 60) * amp * (d.wobbleT / 0.35));
+      }
+    }
+  }
+  /** "방 Y에서 X 가져오기" 퀘스트: 그 퀘스트를 하는 동안, 아직 그 물건이 없으면 정해진 자리에 놓는다 */
+  placeQuestItems() {
+    if (this.scav) return;
+    const owned = [this.profile.stash, ...carryGrids(this.loadout, { includeSecure: true })];
+    for (const q of this.map.questItems || []) {
+      if (this.profile.quests[q.quest]?.status !== 'active') continue;
+      if (countItem(owned, q.item)) continue;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.22), new THREE.MeshStandardMaterial({ color: '#c9bc94', roughness: 0.9 }));
+      mesh.position.set(q.pos[0], q.pos[1] + 0.02, q.pos[2]); mesh.rotation.y = 0.3;
+      this.scene.add(mesh);
+      const pile = { kind: 'ground', name: q.name, label: q.name, pos: [...q.pos], grid: makeGrid(3, 3), searched: true, mesh };
+      autoInsert([pile.grid], newItem(q.item));
+      this.groundPiles.push(pile);
+    }
+  }
+
   // ---------- 매 프레임 ----------
   update(dt, input) {
     if (this.ended) return;
@@ -643,6 +745,7 @@ export class Raid {
     this.updateBullets(dt);
     this.effects.update(dt, this.camera);
     this.updateFocus();
+    this.updateDoors(dt);
     this.updateMapState(dt);
     this.updateExtract(dt);
     this.updateQuestSpots(dt);

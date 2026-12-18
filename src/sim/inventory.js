@@ -25,6 +25,7 @@ export function newItem(id, opts = {}) {
   if (def.durability) inst.dur = opts.dur ?? def.durability;
   if (def.type === 'mask') inst.filter = opts.filter ?? 0;
   if (def.type === 'mod') inst.mods = {};
+  if (def.uses) inst.uses = opts.uses ?? def.uses; // 열쇠: 남은 사용 횟수
   return inst;
 }
 
@@ -210,6 +211,7 @@ export function itemValue(inst) {
   const d = ITEMS[inst.id];
   let v = d.price * (d.stack ? inst.count : 1);
   if (inst.dur != null && d.durability) v *= 0.4 + 0.6 * (inst.dur / d.durability);
+  if (d.uses) v *= 0.3 + 0.7 * ((inst.uses ?? d.uses) / d.uses); // 닳은 열쇠는 싸다
   if (inst.grids) for (const g of inst.grids) for (const o of g.items) v += itemValue(o);
   if (inst.mag) v += itemValue(inst.mag);
   if (inst.mods) for (const m of Object.values(inst.mods)) if (m) v += itemValue(m);

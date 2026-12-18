@@ -158,7 +158,10 @@
   "generator": 60,
   "bridge": 200,
   "grenade": 120,
-  "containerOpen": 6
+  "containerOpen": 6,
+  "doorKick": 110,
+  "doorKickSteel": 60,
+  "doorUnlock": 5
  },
  "transit": {
   "_doc": "맵 간 트랜짓(남주 확정). 연속 레이드: 몸·피폭·탄 그대로, 정산은 마지막 탈출 때만. sendBox = 전송칸 크기, tunnelSeconds = [가벼울 때, 무거울 때] 침수 터널 통과 시간(초), tunnelWeight = 그 기준 무게(kg), tunnelDose = 방독면 없을 때 받는 피폭, timeAdd/timeCap = 도착 때 남은 시간에 더하는 값/최대, closeAt = 레이드 시작 뒤 수문이 닫히는 시각, maxMoves = 레이드당 이동 횟수(왕복 1번)",
@@ -277,5 +280,15 @@
   "raidSlots": ["scope", "muzzle"], "raidSwapSeconds": { "scope": 4.0, "muzzle": 3.0 },
   "zeroOptions": [100, 200, 300], "zeroDefault": 100,
   "slotNames": { "scope": "조준경", "muzzle": "총구", "stock": "개머리판", "grip": "손잡이", "magazine": "탄창" }
+ },
+ "doors": {
+  "_doc": "잠긴 문·금고. kinds = 생김새별: kicks = 발로 차서 열리는 횟수(정해진 횟수, 확률 아님. 0 = 열쇠로만). 차는 소리 반경은 sounds.doorKick(나무·녹슨 문) / doorKickSteel(철문은 꿈쩍 안 하고 쿵 소리만). 열쇠는 쓸 때마다 사용 횟수가 1 줄고 0이 되면 부러져 사라진다. 한 번 연 문은 그 판 동안 열려 있다",
+  "unlockSeconds": 1.6, "kickSeconds": 0.75, "kickStamina": 12, "openSeconds": 0.7,
+  "kinds": {
+   "steel": { "name": "철문", "kicks": 0 },
+   "wood": { "name": "낡은 나무 문", "kicks": 2 },
+   "rusty": { "name": "녹슨 철판 문", "kicks": 3 },
+   "safe": { "name": "금고", "kicks": 0 }
+  }
  }
 }

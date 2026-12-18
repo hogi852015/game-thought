@@ -28,6 +28,7 @@ export class NavGrid {
   /** 상자가 덮는 칸을 막거나(1) 연다(0). 사람 높이에 걸리는 상자만 본다. */
   stampBox(b, value, margin = this.margin ?? 0.3) {
     if (!b.move) return;
+    if (b.navMargin != null) margin = b.navMargin; // 얇은 문짝은 칸 가운데를 덮도록 더 넓게
     // 층 격자: 그 층 바닥 높이 기준. 땅 격자: 언덕 위에 놓인 상자는 그 땅 높이 기준, 위층 상자는 보지 않는다
     if (this.y == null && (b.level || 0) > 0) return;
     const base = this.y ?? b.base ?? 0;
@@ -40,7 +41,7 @@ export class NavGrid {
     for (let cz = Math.max(0, c0z); cz <= Math.min(this.nz - 1, c1z); cz++)
       for (let cx = Math.max(0, c0x); cx <= Math.min(this.nx - 1, c1x); cx++) {
         const [x, z] = this.center(cx, cz);
-        if (x > b.min[0] - mx && x < b.max[0] + mx && z > b.min[2] - mz && z < b.max[2] + mz)
+        if (x >= b.min[0] - mx && x <= b.max[0] + mx && z >= b.min[2] - mz && z <= b.max[2] + mz) // 경계 포함(정수 좌표 벽도 막힘)
           this.blocked[this.idx(cx, cz)] = value;
       }
   }
@@ -53,7 +54,7 @@ export class NavGrid {
     this.doorCells = new Set();
     for (const d of this.doors || []) if (Math.abs(d.y - fy) < 0.6 && this.overlaps(d.rect)) this.stampRect(...d.rect, 0, this.doorCells);
     // 닫힌 철문은 문 자리를 뚫은 뒤에 다시 막는다
-    for (const g of boxes) if (g.gate && !g.disabled) this.stampBox(g, 1);
+    for (const g of boxes) if ((g.gate || g.tag === 'door') && !g.disabled) this.stampBox(g, 1);
     // 너무 가파른 비탈(약 42° 넘음)은 AI가 가지 않는다
     if (this.y == null && this.terrain && (this.terrain.maxH > 0 || this.terrain.pits.length)) {
       if (!this.steep) {

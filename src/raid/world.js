@@ -12,7 +12,7 @@ const HEAP_COLORS = { coal: '#1c1b1a', gravel: '#b4bcc4', slag: '#b07050', rubbl
 const CONTAINER_COLORS = {
   jacket: '#3d4a33', drawer: '#6a5a44', toolbox: '#a3341f', crate: '#5d6b3a', weapon_box: '#3f4a2c', med_bag: '#b9b2a6',
   infirmary: '#d0ccc2', fuel_spot: '#8a2a20', electronics: '#2e3438', rad_cache: '#c4a018', lab_crate: '#d4d6d0', cleaner_cache: '#1e2124',
-  fuse_box: '#6b6f5a',
+  fuse_box: '#6b6f5a', desk: '#5a4632', safe: '#3a3f44',
 };
 
 function boxGeo(min, max, color, jitter = 0.06) {
@@ -303,6 +303,25 @@ export function buildWorld(scene, map, boxes, terrain = null) {
     m.position.set(c.pos[0], (c.pos[1] || 0) + y + h / 2, c.pos[2]);
     m.castShadow = true; m.receiveShadow = true;
     m.userData = { lootIndex: i };
+    if (c.type === 'safe') {
+      // 금고: 앞면 다이얼과 손잡이
+      const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.04, 14), new THREE.MeshStandardMaterial({ color: '#b8b4a8', metalness: 0.7, roughness: 0.35 }));
+      dial.rotation.x = Math.PI / 2; dial.position.set(-0.12, 0.1, d / 2 + 0.02); m.add(dial);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.05), dial.material);
+      bar.position.set(0.25, 0.05, d / 2 + 0.03); m.add(bar);
+      m.material.metalness = 0.6; m.material.roughness = 0.45;
+    }
+    if (c.type === 'desk') {
+      // 책상: 상판 아래를 비워 보이게 다리 넷
+      m.scale.y = 0.12; m.position.y = h - 0.05;
+      const legMat = new THREE.MeshStandardMaterial({ color: '#3c3024', roughness: 0.9 });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, h - 0.1, 0.07), legMat);
+        leg.position.set(c.pos[0] + sx * (w / 2 - 0.08), (h - 0.1) / 2, c.pos[2] + sz * (d / 2 - 0.08)); leg.castShadow = true; scene.add(leg);
+      }
+      const drawer = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.25, d * 0.9), new THREE.MeshStandardMaterial({ color: '#4d3c2a', roughness: 0.9 }));
+      drawer.position.set(c.pos[0] + w / 2 - 0.33, h - 0.25, c.pos[2]); drawer.castShadow = true; scene.add(drawer);
+    }
     if (c.type === 'rad_cache') {
       const s = new THREE.Mesh(new THREE.BoxGeometry(w * 0.5, 0.01, d * 0.5), new THREE.MeshBasicMaterial({ color: '#111' }));
       s.position.y = h / 2 + 0.006; m.add(s);
@@ -310,6 +329,9 @@ export function buildWorld(scene, map, boxes, terrain = null) {
     scene.add(m);
     world.containerMeshes.push(m);
   });
+
+  // 잠긴 문짝
+  world.doors = buildDoors(scene, map, boxes);
 
   // 탈출구 표시(트럭·터널·엘리베이터·보트)
   const extracts = buildExtracts(scene, map, terrain);
@@ -468,4 +490,86 @@ export function buildWorld(scene, map, boxes, terrain = null) {
     sun.target.position.set(playerPos[0], 0, playerPos[2]);
   };
   return world;
+}
+
+// ---------- 잠긴 문 ----------
+// 문 종류는 생김새로만 구분한다(표시·글자 없음): 철문 = 짙은 회청색 강판에 보강대·리벳, 나무 문 = 갈라진 널빤지,
+// 녹슨 철판 문 = 골이 진 얇은 철판에 녹 얼룩. 앞의 둘(나무·녹슨)만 발로 차서 열린다.
+function doorTexture(kind) {
+  const W = 128, H = 256;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  const speck = (n, col, r) => { for (let i = 0; i < n; i++) { x.fillStyle = col; x.beginPath(); x.arc(Math.random() * W, Math.random() * H, Math.random() * r + 1, 0, 7); x.fill(); } };
+  if (kind === 'steel') {
+    x.fillStyle = '#4a5258'; x.fillRect(0, 0, W, H);
+    speck(300, 'rgba(255,255,255,0.03)', 2);
+    x.fillStyle = '#3a4146';
+    for (const y of [40, 128, 216]) x.fillRect(6, y - 7, W - 12, 14); // 가로 보강대
+    x.strokeStyle = '#2c3236'; x.lineWidth = 6; x.strokeRect(3, 3, W - 6, H - 6);
+    x.fillStyle = '#8c9296';
+    for (const y of [40, 128, 216]) for (const px of [14, W - 14]) { x.beginPath(); x.arc(px, y, 3, 0, 7); x.fill(); }
+    for (let i = 0; i < 18; i++) { const px = 10 + (i % 9) * 13.5, py = i < 9 ? 10 : H - 10; x.beginPath(); x.arc(px, py, 2.2, 0, 7); x.fill(); }
+  } else if (kind === 'wood') {
+    x.fillStyle = '#6e5235'; x.fillRect(0, 0, W, H);
+    for (let i = 0; i < 5; i++) {
+      const px = (i * W) / 5;
+      x.fillStyle = `hsl(28, ${30 + Math.random() * 12}%, ${26 + Math.random() * 8}%)`; x.fillRect(px + 1, 0, W / 5 - 2, H);
+      x.strokeStyle = 'rgba(0,0,0,0.5)'; x.lineWidth = 2; x.beginPath(); x.moveTo(px, 0); x.lineTo(px, H); x.stroke();
+      x.strokeStyle = 'rgba(0,0,0,0.18)'; x.lineWidth = 1;
+      for (let k = 0; k < 6; k++) { x.beginPath(); const gx = px + 4 + Math.random() * (W / 5 - 8); x.moveTo(gx, 0); x.bezierCurveTo(gx + 3, H / 3, gx - 3, (2 * H) / 3, gx, H); x.stroke(); }
+    }
+    x.fillStyle = '#4a3622'; x.fillRect(0, 50, W, 12); x.fillRect(0, H - 62, W, 12); // 가로 띠
+    x.strokeStyle = '#1e140b'; x.lineWidth = 2; // 갈라진 틈
+    x.beginPath(); x.moveTo(30, 120); x.lineTo(38, 150); x.lineTo(34, 175); x.stroke();
+    x.beginPath(); x.moveTo(90, 20); x.lineTo(84, 44); x.stroke();
+    speck(40, 'rgba(140,150,120,0.15)', 5); // 벗겨진 페인트
+  } else {
+    x.fillStyle = '#7a4a2c'; x.fillRect(0, 0, W, H);
+    for (let px = 0; px < W; px += 10) { x.fillStyle = px % 20 ? 'rgba(0,0,0,0.18)' : 'rgba(255,220,180,0.07)'; x.fillRect(px, 0, 5, H); } // 골판
+    speck(60, 'rgba(150,70,25,0.45)', 9); // 녹
+    speck(40, 'rgba(40,22,12,0.4)', 6);
+    x.fillStyle = 'rgba(90,100,95,0.35)'; x.fillRect(0, H - 40, W, 40); // 아래쪽 물때
+    x.strokeStyle = '#3a2416'; x.lineWidth = 4; x.strokeRect(2, 2, W - 4, H - 4);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+function buildDoors(scene, map, boxes) {
+  const mats = {};
+  const matFor = (kind) => (mats[kind] ||= new THREE.MeshStandardMaterial({
+    map: doorTexture(kind), roughness: kind === 'wood' ? 0.95 : kind === 'rusty' ? 0.85 : 0.5, metalness: kind === 'wood' ? 0 : kind === 'rusty' ? 0.35 : 0.6,
+  }));
+  const handleMat = new THREE.MeshStandardMaterial({ color: '#9a968c', metalness: 0.8, roughness: 0.35 });
+  const out = [];
+  for (const b of boxes) {
+    if (b.tag !== 'door') continue;
+    const L = map.locks[b.lock], kind = L.kind, dr = b.door;
+    const len = dr.b - dr.a;
+    // 문은 잠긴 방 쪽으로 열린다(방이 없으면 건물 안쪽)
+    const mid = (dr.a + dr.b) / 2;
+    const bld = map.buildings.find((q) => (dr.horizontal ? mid > q.x0 && mid < q.x1 && dr.fixed >= q.z0 - 0.5 && dr.fixed <= q.z1 + 0.5 : mid > q.z0 && mid < q.z1 && dr.fixed >= q.x0 - 0.5 && dr.fixed <= q.x1 + 0.5));
+    const room = L.room || (bld ? [bld.x0, bld.z0, bld.x1, bld.z1] : [dr.a, dr.fixed, dr.b, dr.fixed + 1]);
+    const rc = dr.horizontal ? (room[1] + room[3]) / 2 : (room[0] + room[2]) / 2;
+    const into = rc > dr.fixed ? 1 : -1;
+    const pivot = new THREE.Group();
+    const leaf = new THREE.Group();
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(len - 0.04, dr.h, kind === 'steel' ? 0.09 : 0.06), matFor(kind));
+    panel.position.set(len / 2, dr.h / 2, 0);
+    leaf.add(panel);
+    for (const side of [-1, 1]) {
+      const hd = new THREE.Mesh(new THREE.BoxGeometry(kind === 'steel' ? 0.04 : 0.12, kind === 'steel' ? 0.22 : 0.04, 0.05), handleMat);
+      hd.position.set(len - 0.18, 1.0, side * 0.07); leaf.add(hd);
+    }
+    if (kind !== 'wood') for (const y of [0.3, dr.h - 0.3]) { const hg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.18, 6), handleMat); hg.position.set(0.02, y, 0); leaf.add(hg); }
+    pivot.add(leaf);
+    if (dr.horizontal) { pivot.position.set(dr.a, 0, dr.fixed); }
+    else { pivot.position.set(dr.fixed, 0, dr.a); leaf.rotation.y = -Math.PI / 2; } // 문짝이 +z 로 뻗게
+    // 열 때 돌리는 방향: 문짝 끝이 방 쪽으로 가게
+    const sign = dr.horizontal ? -into : into;
+    pivot.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    scene.add(pivot);
+    out.push({ box: b, pivot, sign, setOpen: (k) => { pivot.rotation.y = sign * k * THREE.MathUtils.degToRad(100); }, wobble: (a) => { pivot.rotation.y = sign * a; } });
+  }
+  return out;
 }

@@ -1,5 +1,5 @@
 {
- "_doc": "강변 화력발전소 맵. 좌표: x=동쪽, z=남쪽, y=위 (미터). 건물은 외벽+문 틈으로 자동 생성. requires 는 맵 상태 조건(power, bridge). extracts[].marker = 탈출구를 알려 주는 사물(트럭·터널·엘리베이터·보트), opening = 외곽 담장에 내는 틈 [변, 시작, 끝](보이지 않는 벽만 남아 바깥 길이 보인다). enemyGroups = 분대마다 후보 자리(spots) 중 count 범위만큼 매판 뽑아 배치(sites 가 있으면 먼저 장소 하나를 고르고 그 안에서 뽑음, chance = 그 분대가 나올 확률). squad = 같은 분대 번호(두 번째 캐릭터가 밴딧 하나를 쏘면 그 분대 전체가 적대). containers[].chance = 그 상자가 나올 확률(희귀 상자), containers[].group = lootGroups 의 묶음(후보 중 pick 범위만큼만 나옴). questSpots = 퀘스트 장소 목표(반경 안에 seconds초 머무르면 달성). transitArrivals = 트랜짓으로 들어올 때 도착 자리. interactables: sluice(수문 밸브, 열면 배수 터널 철문이 올라간다), transit(배수 터널 → 위성도시), send_box(전송칸). fuse_box = 발전소 대형 퓨즈(위성도시 변전소용)",
+ "_doc": "강변 화력발전소 맵. 좌표: x=동쪽, z=남쪽, y=위 (미터). 건물은 외벽+문 틈으로 자동 생성. requires 는 맵 상태 조건(power, bridge). extracts[].marker = 탈출구를 알려 주는 사물(트럭·터널·엘리베이터·보트), opening = 외곽 담장에 내는 틈 [변, 시작, 끝](보이지 않는 벽만 남아 바깥 길이 보인다). enemyGroups = 분대마다 후보 자리(spots) 중 count 범위만큼 매판 뽑아 배치(sites 가 있으면 먼저 장소 하나를 고르고 그 안에서 뽑음, chance = 그 분대가 나올 확률). squad = 같은 분대 번호(두 번째 캐릭터가 밴딧 하나를 쏘면 그 분대 전체가 적대). containers[].chance = 그 상자가 나올 확률(희귀 상자), containers[].group = lootGroups 의 묶음(후보 중 pick 범위만큼만 나옴). questSpots = 퀘스트 장소 목표(반경 안에 seconds초 머무르면 달성). transitArrivals = 트랜짓으로 들어올 때 도착 자리. interactables: sluice(수문 밸브, 열면 배수 터널 철문이 올라간다), transit(배수 터널 → 위성도시), send_box(전송칸). fuse_box = 발전소 대형 퓨즈(위성도시 변전소용). locks = 잠긴 문·금고(열쇠, 일부 낡은 문은 발로 차서 열림). questItems = 그 퀘스트를 하는 동안만 그 자리에 놓이는 퀘스트 아이템",
  "id": "riverside",
  "name": "강변 화력발전소",
  "transitArrivals": {"drain": {"pos": [113.6, -29], "yaw": 90}},
@@ -214,6 +214,27 @@
      "x1": -150,
      "z1": 15,
      "doors": []
+    },
+    {
+     "x0": -110,
+     "z0": 25,
+     "x1": -90,
+     "z1": 25,
+     "doors": [
+      {
+       "at": 6,
+       "w": 2.4,
+       "h": 2.7,
+       "lock": "plant_office"
+      }
+     ]
+    },
+    {
+     "x0": -110,
+     "z0": 25,
+     "x1": -110,
+     "z1": 40,
+     "doors": []
     }
    ],
    "floor": "concrete"
@@ -241,7 +262,29 @@
      "h": 2.7
     }
    ],
-   "walls": [],
+   "walls": [
+    {
+     "x0": 96,
+     "z0": -19,
+     "x1": 103,
+     "z1": -19,
+     "doors": [
+      {
+       "at": 5,
+       "w": 2.2,
+       "h": 2.6,
+       "lock": "control_back"
+      }
+     ]
+    },
+    {
+     "x0": 103,
+     "z0": -24,
+     "x1": 103,
+     "z1": -19,
+     "doors": []
+    }
+   ],
    "floor": "concrete"
   },
   {
@@ -298,7 +341,8 @@
      "side": "s",
      "at": 4,
      "w": 2.2,
-     "h": 2.7
+     "h": 2.7,
+     "lock": "house3"
     }
    ],
    "walls": [],
@@ -358,7 +402,8 @@
      "side": "w",
      "at": 3,
      "w": 2.2,
-     "h": 2.7
+     "h": 2.7,
+     "lock": "house6"
     }
    ],
    "walls": [],
@@ -378,7 +423,8 @@
      "side": "w",
      "at": 3,
      "w": 2.2,
-     "h": 2.7
+     "h": 2.7,
+     "lock": "house7"
     }
    ],
    "walls": [],
@@ -449,7 +495,8 @@
       {
        "at": 10,
        "w": 2.4,
-       "h": 2.7
+       "h": 2.7,
+       "lock": "wh_office"
       }
      ]
     },
@@ -550,6 +597,27 @@
      "at": 4,
      "w": 2.2,
      "h": 2.7
+    }
+   ],
+   "walls": [],
+   "floor": "concrete"
+  },
+  {
+   "id": "armory",
+   "name": "청소부 무기고",
+   "x0": 188,
+   "z0": 46,
+   "x1": 198,
+   "z1": 55,
+   "h": 3.5,
+   "mat": "concrete",
+   "doors": [
+    {
+     "side": "n",
+     "at": 5,
+     "w": 2.2,
+     "h": 2.6,
+     "lock": "armory"
     }
    ],
    "walls": [],
@@ -2303,6 +2371,107 @@
    ],
    "rot": 0,
    "group": "fuel"
+  },
+  {
+   "type": "desk",
+   "pos": [
+    -96,
+    0,
+    30
+   ],
+   "rot": 0
+  },
+  {
+   "type": "desk",
+   "pos": [
+    101.5,
+    0,
+    -23.2
+   ],
+   "rot": 0
+  },
+  {
+   "type": "toolbox",
+   "pos": [
+    97,
+    0,
+    -20
+   ],
+   "rot": 0
+  },
+  {
+   "type": "desk",
+   "pos": [
+    -118,
+    0,
+    -198.5
+   ],
+   "rot": 0
+  },
+  {
+   "type": "drawer",
+   "pos": [
+    -163,
+    0,
+    -205
+   ],
+   "rot": 0
+  },
+  {
+   "type": "drawer",
+   "pos": [
+    -141.5,
+    0,
+    -170
+   ],
+   "rot": 0
+  },
+  {
+   "type": "desk",
+   "pos": [
+    26,
+    0,
+    161
+   ],
+   "rot": 0
+  },
+  {
+   "type": "cleaner_cache",
+   "pos": [
+    195.5,
+    0,
+    53.5
+   ],
+   "rot": 0
+  },
+  {
+   "type": "weapon_box",
+   "pos": [
+    190.5,
+    0,
+    53.7
+   ],
+   "rot": 0,
+   "chance": 0.6
+  },
+  {
+   "type": "crate",
+   "pos": [
+    196.5,
+    0,
+    48.5
+   ],
+   "rot": 0
+  },
+  {
+   "type": "safe",
+   "pos": [
+    226,
+    0,
+    -62.8
+   ],
+   "rot": 0,
+   "lock": "lab_safe"
   }
  ],
  "lootGroups": {
@@ -2583,6 +2752,123 @@
    "name": "변전소"
   }
  ],
+ "locks": {
+  "_doc": "잠긴 곳. 문은 buildings[].doors[] 나 walls[].doors[] 에 lock 으로, 금고는 containers[].lock 으로 이 id 를 건다. kind = balance.doors.kinds(생김새·발로 차서 열리는 횟수), key = 여는 열쇠 아이템, room = 잠긴 방 [x0,z0,x1,z1](문은 이쪽으로 열린다, 맵 검사가 적·스폰이 안에 없는지 본다). 다른 맵도 같은 형식을 쓴다",
+  "plant_office": {
+   "name": "본관 사무실",
+   "kind": "steel",
+   "key": "key_plant_office",
+   "room": [
+    -110,
+    25,
+    -90,
+    40
+   ]
+  },
+  "control_back": {
+   "name": "제어실 창고",
+   "kind": "steel",
+   "key": "key_control_back",
+   "room": [
+    96,
+    -24,
+    103,
+    -19
+   ]
+  },
+  "house3": {
+   "name": "주택 3",
+   "kind": "rusty",
+   "key": "key_house3",
+   "room": [
+    -170,
+    -206,
+    -160,
+    -198
+   ]
+  },
+  "house6": {
+   "name": "주택 6",
+   "kind": "wood",
+   "key": "key_house6",
+   "room": [
+    -150,
+    -176,
+    -140,
+    -168
+   ]
+  },
+  "house7": {
+   "name": "주택 7",
+   "kind": "steel",
+   "key": "key_house7",
+   "room": [
+    -125,
+    -200,
+    -115,
+    -192
+   ]
+  },
+  "wh_office": {
+   "name": "창고 사무실",
+   "kind": "rusty",
+   "key": "key_wh_office",
+   "room": [
+    10,
+    158,
+    30,
+    170
+   ]
+  },
+  "armory": {
+   "name": "청소부 무기고",
+   "kind": "steel",
+   "key": "key_armory",
+   "room": [
+    188,
+    46,
+    198,
+    55
+   ]
+  },
+  "lab_safe": {
+   "name": "연구 시설 금고",
+   "kind": "safe",
+   "key": "key_lab_safe"
+  }
+ },
+ "questItems": [
+  {
+   "item": "ledger",
+   "quest": "q_n_ledger",
+   "name": "책상 위 장부",
+   "pos": [
+    26,
+    0.85,
+    161
+   ]
+  },
+  {
+   "item": "rad_records",
+   "quest": "q_d_records",
+   "name": "책상 위 기록부",
+   "pos": [
+    -96,
+    0.85,
+    30
+   ]
+  },
+  {
+   "item": "schematic",
+   "quest": "q_t_schematic",
+   "name": "책상 위 도면",
+   "pos": [
+    101.5,
+    0.85,
+    -23.2
+   ]
+  }
+ ],
  "questSpots": [
   { "id": "ford_geiger", "name": "오염된 여울", "pos": [140, -150], "radius": 10, "seconds": 6, "action": "가이거 계수기로 측정하는 중" },
   { "id": "yard_warehouse", "name": "야적장 창고", "pos": [45, 140], "radius": 18, "seconds": 3, "action": "창고 안을 살펴보는 중" },
@@ -2601,8 +2887,8 @@
     -140
    ],
    [
-    20,
-    165
+    45,
+    164
    ],
    [
     -170,
@@ -2619,8 +2905,8 @@
     -140
    ],
    [
-    20,
-    165
+    45,
+    164
    ]
   ]
  },

@@ -794,6 +794,132 @@
    "h": 1,
    "weight": 0.5,
    "price": 55000
+  },
+  {
+   "id": "key_house3",
+   "name": "주택 3 현관 열쇠",
+   "short": "열쇠 주택3",
+   "type": "key",
+   "w": 1,
+   "h": 1,
+   "weight": 0.02,
+   "price": 6000,
+   "uses": 40,
+   "desc": "마을 주택 3의 낡은 현관문"
+  },
+  {
+   "id": "key_house6",
+   "name": "주택 6 현관 열쇠",
+   "short": "열쇠 주택6",
+   "type": "key",
+   "w": 1,
+   "h": 1,
+   "weight": 0.02,
+   "price": 6000,
+   "uses": 40,
+   "desc": "마을 주택 6의 나무 문"
+  },
+  {
+   "id": "key_house7",
+   "name": "주택 7 철문 열쇠",
+   "short": "열쇠 주택7",
+   "type": "key",
+   "w": 1,
+   "h": 1,
+   "weight": 0.02,
+   "price": 14000,
+   "uses": 25,
+   "desc": "마을 주택 7의 보강한 철문"
+  },
+  {
+   "id": "key_wh_office",
+   "name": "창고 사무실 열쇠",
+   "short": "열쇠 창고",
+   "type": "key",
+   "w": 1,
+   "h": 1,
+   "weight": 0.02,
+   "price": 12000,
+   "uses": 25,
+   "desc": "창고 안쪽 사무실의 녹슨 문"
+  },
+  {
+   "id": "key_plant_office",
+   "name": "본관 사무실 열쇠",
+   "short": "열쇠 본관",
+   "type": "key",
+   "w": 1,
+   "h": 1,
+   "weight": 0.02,
+   "price": 28000,
+   "uses": 15,
+   "desc": "발전소 본관 사무실 철문"
+  },
+  {
+   "id": "key_control_back",
+   "name": "제어실 창고 열쇠",
+   "short": "열쇠 제어실",
+   "type": "key",
+   "w": 1,
+   "h": 1,
+   "weight": 0.02,
+   "price": 35000,
+   "uses": 10,
+   "desc": "다리 제어실 안쪽 창고 철문"
+  },
+  {
+   "id": "key_armory",
+   "name": "청소부 무기고 열쇠",
+   "short": "열쇠 무기고",
+   "type": "key",
+   "w": 1,
+   "h": 1,
+   "weight": 0.02,
+   "price": 90000,
+   "uses": 5,
+   "desc": "강 건너 청소부 무기고 철문"
+  },
+  {
+   "id": "key_lab_safe",
+   "name": "연구 시설 금고 열쇠",
+   "short": "열쇠 금고",
+   "type": "key",
+   "w": 1,
+   "h": 1,
+   "weight": 0.02,
+   "price": 110000,
+   "uses": 5,
+   "desc": "연구 시설 오염 구역의 금고"
+  },
+  {
+   "id": "ledger",
+   "name": "고물상 거래 장부",
+   "short": "장부",
+   "type": "quest",
+   "w": 1,
+   "h": 1,
+   "weight": 0.4,
+   "price": 8000
+  },
+  {
+   "id": "rad_records",
+   "name": "직원 피폭 기록부",
+   "short": "기록부",
+   "type": "quest",
+   "w": 1,
+   "h": 1,
+   "weight": 0.5,
+   "price": 8000
+  },
+  {
+   "id": "schematic",
+   "name": "아치교 배전 도면",
+   "short": "도면",
+   "type": "quest",
+   "w": 1,
+   "h": 1,
+   "weight": 0.2,
+   "price": 8000
   }
  ]
 }

@@ -27,6 +27,7 @@ export class MultiNav {
   }
   build(boxes) { for (const L of this.layers) L.build(boxes); }
   addCostCircle(...a) { this.ground.addCostCircle(...a); }
+  get cost() { return this.ground.cost; }
 
   // 예전 2D 호출(땅 격자)과 맞춘다
   get n() { return this.ground.n; }

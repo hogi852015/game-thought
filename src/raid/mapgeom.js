@@ -15,26 +15,38 @@ export const CONTAINER_SIZES = {
   lab_crate: [1.8, 1.0, 1.0, 0],
   cleaner_cache: [2.0, 1.2, 1.0, 0],
   fuse_box: [0.7, 0.8, 0.3, 0.9],
+  desk: [1.6, 0.8, 0.8, 0],
+  safe: [0.9, 1.1, 0.8, 0],
 };
+
+/** 잠긴 문 한 짝의 두께 */
+export const DOOR_T = 0.1;
 
 const T = 0.4; // 벽 두께
 
 function wallSegment(out, ax, az, bx, bz, h, doors, mat, tag, color) {
-  // 축에 평행한 벽 선분. doors: [{at: 시작점에서 문 중심까지 거리, w, h}]
+  // 축에 평행한 벽 선분. doors: [{at: 시작점에서 문 중심까지 거리, w, h, lock?}]
+  // lock 이 있으면 문 틈에 닫힌 문짝 상자(tag 'door')를 하나 더 넣는다. 열면 그 상자를 끈다(disabled)
   const horizontal = Math.abs(bz - az) < 1e-6;
   const len = horizontal ? Math.abs(bx - ax) : Math.abs(bz - az);
   const s0 = horizontal ? Math.min(ax, bx) : Math.min(az, bz);
   const fixed = horizontal ? az : ax;
-  const gaps = (doors || []).map((d) => [d.at - d.w / 2, d.at + d.w / 2, d.h ?? 2.7]).sort((a, b) => a[0] - b[0]);
+  const gaps = (doors || []).map((d) => [d.at - d.w / 2, d.at + d.w / 2, d.h ?? 2.7, d.lock]).sort((a, b) => a[0] - b[0]);
   let cur = 0;
   const push = (u0, u1, y0, y1) => {
     if (u1 - u0 < 0.01 || y1 - y0 < 0.01) return;
     if (horizontal) out.push({ min: [s0 + u0, y0, fixed - T / 2], max: [s0 + u1, y1, fixed + T / 2], mat, tag, ...(color ? { color } : {}) });
     else out.push({ min: [fixed - T / 2, y0, s0 + u0], max: [fixed + T / 2, y1, s0 + u1], mat, tag, ...(color ? { color } : {}) });
   };
-  for (const [g0, g1, gh] of gaps) {
+  for (const [g0, g1, gh, lock] of gaps) {
     push(cur, g0, 0, h);
     push(g0, g1, gh, h); // 문 위 인방
+    if (lock) {
+      const a = s0 + g0, b = s0 + g1, t = DOOR_T / 2;
+      const door = { horizontal, a, b, fixed, h: gh - 0.02 };
+      if (horizontal) out.push({ min: [a, 0, fixed - t], max: [b, gh - 0.02, fixed + t], mat: 'door', tag: 'door', lock, door, visible: false, navMargin: 0.55 });
+      else out.push({ min: [fixed - t, 0, a], max: [fixed + t, gh - 0.02, b], mat: 'door', tag: 'door', lock, door, visible: false, navMargin: 0.55 });
+    }
     cur = g1;
   }
   push(cur, len, 0, h);
@@ -242,6 +254,8 @@ export function allBoxes(map, terrain = null) {
     boxes.push({ min: [it.pos[0] - w / 2, it.pos[1], it.pos[2] - d / 2], max: [it.pos[0] + w / 2, it.pos[1] + h, it.pos[2] + d / 2], tag: 'interact', visible: false, level: it.level || 0 });
   }
   for (const b of boxes) { if (b.move === undefined) b.move = true; if (b.shot === undefined) b.shot = true; }
+  // 잠긴 문짝: 맞으면 나무/쇠 소리가 나게 문 종류로 재질을 정한다
+  for (const b of boxes) if (b.tag === 'door') b.mat = map.locks?.[b.lock]?.kind === 'wood' ? 'wood' : 'metal';
   return boxes;
 }
 

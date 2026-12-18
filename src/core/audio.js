@@ -188,6 +188,14 @@ export function playUI(name, pos = null) {
     }
     case 'horn': { const g = Math.max(0.15, distGain(distOf(pos), 400)); tone(t, 2.2, dest, { type: 'sawtooth', freq: 220, freqEnd: 210, gain: 0.25 * g, attack: 0.15 }); tone(t, 2.2, dest, { type: 'square', freq: 277, freqEnd: 270, gain: 0.08 * g, attack: 0.15 }); break; }
     case 'bounce': noise(t, 0.05, dest, { type: 'bandpass', freq: 1200, gain: 0.3 * distGain(distOf(pos), 40) }); break;
+    // 열쇠 짤랑 → 자물쇠 돌아가는 딸깍
+    case 'keys': for (let i = 0; i < 3; i++) tone(t + i * 0.07, 0.05, dest, { type: 'triangle', freq: 3200 + Math.random() * 900, gain: 0.05 }); noise(t + 0.9, 0.05, dest, { type: 'bandpass', freq: 2400, gain: 0.3 }); tone(t + 1.2, 0.04, dest, { type: 'square', freq: 900, gain: 0.08 }); break;
+    case 'doorOpen': noise(t, 0.7, dest, { type: 'bandpass', freq: 500, q: 3, gain: 0.18, attack: 0.1, decay: 0.55 }); tone(t, 0.7, dest, { type: 'sawtooth', freq: 260, freqEnd: 320, gain: 0.03, attack: 0.1 }); break;
+    // 나무·녹슨 문 차기: 둔탁한 쾅 + 덜컹
+    case 'kick': { const g = Math.max(0.2, distGain(distOf(pos), 120)); noise(t, 0.25, dest, { type: 'lowpass', freq: 700, gain: 0.9 * g, decay: 0.22 }); tone(t, 0.18, dest, { freq: 110, freqEnd: 60, gain: 0.6 * g }); noise(t + 0.08, 0.2, dest, { type: 'bandpass', freq: 1800, q: 2, gain: 0.25 * g, decay: 0.18 }); break; }
+    // 철문: 묵직하게 울리고 꿈쩍 안 함
+    case 'kickSteel': { const g = Math.max(0.2, distGain(distOf(pos), 90)); noise(t, 0.12, dest, { type: 'lowpass', freq: 400, gain: 0.7 * g }); tone(t, 0.9, dest, { type: 'triangle', freq: 140, freqEnd: 120, gain: 0.35 * g, decay: 0.85 }); tone(t, 0.6, dest, { type: 'triangle', freq: 620, gain: 0.05 * g }); break; }
+    case 'doorBreak': { const g = Math.max(0.2, distGain(distOf(pos), 120)); noise(t, 0.5, dest, { type: 'lowpass', freq: 1200, gain: 1.0 * g, decay: 0.45 }); for (let i = 0; i < 4; i++) noise(t + 0.05 + i * 0.07, 0.08, dest, { type: 'bandpass', freq: 1500 + i * 400, q: 2, gain: 0.3 * g }); tone(t, 0.3, dest, { freq: 90, freqEnd: 40, gain: 0.6 * g }); break; }
     default: break;
   }
 }

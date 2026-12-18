@@ -5,6 +5,9 @@ import { allBoxes, coverBoxes, CONTAINER_SIZES } from '../src/raid/mapgeom.js';
 import { NavGrid } from '../src/raid/navgrid.js';
 import { Terrain } from '../src/raid/terrain.js';
 import { CollisionWorld } from '../src/raid/collision.js';
+import { allEnemySpots } from '../src/sim/layout.js';
+
+const enemySpots = allEnemySpots(map);
 
 let fail = 0;
 const ok = (c, msg) => { console.log(`${c ? '통과' : '실패'}  ${msg}`); if (!c) fail++; };
@@ -23,7 +26,7 @@ for (const c of map.containers) flatC(`파밍 ${c.type}`, c.pos[0], c.pos[2], 1.
 for (const it of map.interactables) flatC(it.name, it.pos[0], it.pos[2], 3);
 for (const e of map.extracts) flatC(`탈출구 ${e.name}`, e.pos[0], e.pos[1], e.radius);
 for (const s of map.playerSpawns) flatC('스폰', s.pos[0], s.pos[1], 3);
-for (const e of map.enemies) flatC(`적 ${e.faction}`, e.pos[0], e.pos[1], 1);
+for (const e of enemySpots) flatC(`적 ${e.faction}`, e.pos[0], e.pos[1], 1);
 for (const p of [map.monster.home, ...map.monster.roamingSpawns]) flatC('변이체', p[0], p[1], 2);
 for (const [x, z] of map.corpses || []) flatC('시체', x, z, 1.5);
 for (const t of map.landmarks) flatC(t.name, t.pos[0], t.pos[1], t.radius + 2);
@@ -78,7 +81,7 @@ const free = map.extracts.filter((e) => !e.requires);
 for (const s of map.playerSpawns) {
   const reach = free.filter((e) => nav.sameRegion(s.pos[0], s.pos[1], e.pos[0], e.pos[1])).map((e) => e.name);
   ok(reach.length > 0, `스폰 (${s.pos}) → 조건 없는 탈출구: ${reach.join(', ') || '없음'}`);
-  const near = map.enemies.filter((e) => Math.hypot(e.pos[0] - s.pos[0], e.pos[1] - s.pos[1]) < 80);
+  const near = enemySpots.filter((e) => Math.hypot(e.pos[0] - s.pos[0], e.pos[1] - s.pos[1]) < 80);
   ok(near.length === 0, `스폰 (${s.pos}) 80m 안 적 ${near.length}명`);
 }
 for (const e of map.extracts) {
@@ -88,6 +91,11 @@ for (const e of map.extracts) {
 for (const c of map.containers) {
   const r = map.playerSpawns.some((s) => nav.sameRegion(s.pos[0], s.pos[1], c.pos[0], c.pos[2]));
   if (!r) ok(false, `상자 ${c.type} (${c.pos}) 에 갈 수 없음`);
+}
+for (const e of enemySpots) {
+  const [cx, cz] = nav.toCell(e.pos[0], e.pos[1]);
+  const r = nav.walkable(cx, cz) && map.playerSpawns.some((s) => nav.sameRegion(s.pos[0], s.pos[1], e.pos[0], e.pos[1]));
+  if (!r) ok(false, `적 후보 자리 ${e.faction} (${e.pos}) 에 설 수 없거나 갈 수 없음`);
 }
 const s0 = map.playerSpawns[0].pos;
 ok(nav.sameRegion(s0[0], s0[1], 200, -80), '다리 올라간 상태에서도 여울·배수로로 강 건너기 가능');

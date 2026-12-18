@@ -264,7 +264,7 @@ export class Hideout {
     if (B.total() < B.maxTotal() * 0.6) warn.push('몸이 많이 다쳤다 (치료 탭)');
     if (warn.length) wrap.appendChild(el('div', 'warns', warn.map((x) => `⚠ ${x}`).join('<br>')));
     const keys = el('div', 'keys');
-    keys.innerHTML = `<b>조작</b><br>WASD 이동 · Shift 달리기 · C 앉기 · Space 점프 · Q/E 몸 기울이기(누르고 있기) · Z 좌수·우수 전환 · 마우스 조준, 우클릭 정조준, 좌클릭 사격<br>
+    keys.innerHTML = `<b>조작</b><br>WASD 이동 · Shift 달리기(정조준 중엔 숨참기) · C 앉기 · Space 점프 · Q/E 몸 기울이기(누르고 있기) · Z 좌수·우수 전환 · 마우스 조준, 우클릭 정조준, 좌클릭 사격<br>
       R 재장전 (두 번 빠르게: 빠른 재장전, 빼낸 탄창은 바닥에) · V 탄창 확인 · B 약실 확인 · X 샷건 장전 탄 바꾸기<br>
       1/2 무기 바꾸기 · F 상호작용(뒤지기, 발전기, 레버) · Tab 인벤토리 · H 빠른 치료 · T 손전등 · O 탈출구·시간 확인 · Esc 일시정지<br>
       삽탄: 인벤토리에서 탄을 탄창 위로 끌어 놓는다. 사격 버튼을 누르면 멈춘다.`;

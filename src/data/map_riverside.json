@@ -1,5 +1,5 @@
 {
- "_doc": "강변 화력발전소 맵. 좌표: x=동쪽, z=남쪽, y=위 (미터). 건물은 외벽+문 틈으로 자동 생성. requires 는 맵 상태 조건(power, bridge). extracts[].marker = 탈출구를 알려 주는 사물(트럭·터널·엘리베이터·보트), opening = 외곽 담장에 내는 틈 [변, 시작, 끝](보이지 않는 벽만 남아 바깥 길이 보인다). enemies[].squad = 같은 분대 번호(두 번째 캐릭터가 밴딧 하나를 쏘면 그 분대 전체가 적대). questSpots = 퀘스트 장소 목표(반경 안에 seconds초 머무르면 달성)",
+ "_doc": "강변 화력발전소 맵. 좌표: x=동쪽, z=남쪽, y=위 (미터). 건물은 외벽+문 틈으로 자동 생성. requires 는 맵 상태 조건(power, bridge). extracts[].marker = 탈출구를 알려 주는 사물(트럭·터널·엘리베이터·보트), opening = 외곽 담장에 내는 틈 [변, 시작, 끝](보이지 않는 벽만 남아 바깥 길이 보인다). enemyGroups = 분대마다 후보 자리(spots) 중 count 범위만큼 매판 뽑아 배치(sites 가 있으면 먼저 장소 하나를 고르고 그 안에서 뽑음, chance = 그 분대가 나올 확률). squad = 같은 분대 번호(두 번째 캐릭터가 밴딧 하나를 쏘면 그 분대 전체가 적대). containers[].chance = 그 상자가 나올 확률(희귀 상자), containers[].group = lootGroups 의 묶음(후보 중 pick 범위만큼만 나옴). questSpots = 퀘스트 장소 목표(반경 안에 seconds초 머무르면 달성)",
  "id": "riverside",
  "name": "강변 화력발전소",
  "size": 500,
@@ -1829,7 +1829,8 @@
     0,
     30
    ],
-   "rot": 0
+   "rot": 0,
+   "chance": 0.8
   },
   {
    "type": "infirmary",
@@ -1838,7 +1839,8 @@
     0,
     37
    ],
-   "rot": 0
+   "rot": 0,
+   "chance": 0.8
   },
   {
    "type": "med_bag",
@@ -1856,7 +1858,8 @@
     0,
     46
    ],
-   "rot": 0
+   "rot": 0,
+   "group": "fuel"
   },
   {
    "type": "drawer",
@@ -1892,7 +1895,8 @@
     0,
     -200
    ],
-   "rot": 0
+   "rot": 0,
+   "group": "village_jackets"
   },
   {
    "type": "jacket",
@@ -1901,7 +1905,8 @@
     0,
     -208
    ],
-   "rot": 0
+   "rot": 0,
+   "group": "village_jackets"
   },
   {
    "type": "med_bag",
@@ -1919,7 +1924,8 @@
     0,
     -200
    ],
-   "rot": 0
+   "rot": 0,
+   "group": "village_jackets"
   },
   {
    "type": "toolbox",
@@ -1946,7 +1952,8 @@
     0,
     -170
    ],
-   "rot": 0
+   "rot": 0,
+   "group": "village_jackets"
   },
   {
    "type": "crate",
@@ -1964,7 +1971,8 @@
     0,
     -198
    ],
-   "rot": 0
+   "rot": 0,
+   "group": "village_jackets"
   },
   {
    "type": "jacket",
@@ -1973,7 +1981,8 @@
     0,
     -194
    ],
-   "rot": 0
+   "rot": 0,
+   "group": "village_jackets"
   },
   {
    "type": "rad_cache",
@@ -1982,7 +1991,8 @@
     0,
     -142
    ],
-   "rot": 0
+   "rot": 0,
+   "chance": 0.75
   },
   {
    "type": "rad_cache",
@@ -1991,7 +2001,8 @@
     0,
     -132
    ],
-   "rot": 0
+   "rot": 0,
+   "chance": 0.75
   },
   {
    "type": "toolbox",
@@ -2018,7 +2029,8 @@
     0,
     122
    ],
-   "rot": 0
+   "rot": 0,
+   "chance": 0.6
   },
   {
    "type": "crate",
@@ -2054,7 +2066,8 @@
     0,
     186
    ],
-   "rot": 0
+   "rot": 0,
+   "group": "fuel"
   },
   {
    "type": "jacket",
@@ -2072,7 +2085,8 @@
     0,
     125
    ],
-   "rot": 0
+   "rot": 0,
+   "group": "warehouse_crates"
   },
   {
    "type": "crate",
@@ -2081,7 +2095,8 @@
     0,
     129
    ],
-   "rot": 0
+   "rot": 0,
+   "group": "warehouse_crates"
   },
   {
    "type": "crate",
@@ -2090,7 +2105,8 @@
     0,
     139
    ],
-   "rot": 0
+   "rot": 0,
+   "group": "warehouse_crates"
   },
   {
    "type": "toolbox",
@@ -2117,7 +2133,8 @@
     0,
     166
    ],
-   "rot": 0
+   "rot": 0,
+   "chance": 0.6
   },
   {
    "type": "med_bag",
@@ -2135,7 +2152,8 @@
     0,
     165
    ],
-   "rot": 0
+   "rot": 0,
+   "group": "fuel"
   },
   {
    "type": "crate",
@@ -2144,7 +2162,8 @@
     0,
     160
    ],
-   "rot": 0
+   "rot": 0,
+   "group": "warehouse_crates"
   },
   {
    "type": "crate",
@@ -2171,7 +2190,8 @@
     0,
     -60
    ],
-   "rot": 0
+   "rot": 0,
+   "chance": 0.7
   },
   {
    "type": "lab_crate",
@@ -2180,7 +2200,8 @@
     0,
     -50
    ],
-   "rot": 0
+   "rot": 0,
+   "chance": 0.7
   },
   {
    "type": "cleaner_cache",
@@ -2189,7 +2210,8 @@
     0,
     -60
    ],
-   "rot": 0
+   "rot": 0,
+   "chance": 0.7
   },
   {
    "type": "electronics",
@@ -2216,7 +2238,8 @@
     0,
     111
    ],
-   "rot": 0
+   "rot": 0,
+   "chance": 0.7
   },
   {
    "type": "electronics",
@@ -2253,161 +2276,304 @@
     -206
    ],
    "rot": 0
-  }
- ],
- "enemies": [
-  {
-   "faction": "bandit",
-   "squad": 0,
-   "pos": [
-    -180,
-    -185
-   ],
-   "patrolRadius": 18
   },
   {
-   "faction": "bandit",
-   "squad": 0,
+   "type": "fuel_spot",
+   "pos": [
+    104,
+    0,
+    -30
+   ],
+   "rot": 0,
+   "group": "fuel"
+  },
+  {
+   "type": "fuel_spot",
    "pos": [
     -200,
-    -182
+    0,
+    -150
    ],
-   "patrolRadius": 18
+   "rot": 0,
+   "group": "fuel"
+  }
+ ],
+ "lootGroups": {
+  "_doc": "상자 묶음: 같은 group 의 후보 자리 중 pick 범위만큼만 매판 나온다",
+  "fuel": {
+   "pick": [
+    2,
+    3
+   ]
   },
+  "village_jackets": {
+   "pick": [
+    3,
+    5
+   ]
+  },
+  "warehouse_crates": {
+   "pick": [
+    2,
+    4
+   ]
+  }
+ },
+ "enemyGroups": [
   {
-   "faction": "bandit",
    "squad": 0,
-   "pos": [
-    -155,
-    -187
+   "faction": "bandit",
+   "count": [
+    2,
+    3
    ],
-   "patrolRadius": 18
+   "patrolRadius": 18,
+   "spots": [
+    [
+     -180,
+     -185
+    ],
+    [
+     -200,
+     -182
+    ],
+    [
+     -155,
+     -187
+    ],
+    [
+     -135,
+     -180
+    ],
+    [
+     -200,
+     -190
+    ]
+   ],
+   "name": "마을"
   },
   {
-   "faction": "bandit",
    "squad": 1,
-   "pos": [
-    -150,
-    150
+   "faction": "bandit",
+   "count": [
+    2,
+    3
    ],
-   "patrolRadius": 20
+   "patrolRadius": 20,
+   "spots": [
+    [
+     -150,
+     150
+    ],
+    [
+     -120,
+     178
+    ],
+    [
+     -95,
+     135
+    ],
+    [
+     -138,
+     158
+    ],
+    [
+     -110,
+     150
+    ]
+   ],
+   "name": "야적장"
   },
   {
-   "faction": "bandit",
-   "squad": 1,
-   "pos": [
-    -120,
-    178
-   ],
-   "patrolRadius": 20
-  },
-  {
-   "faction": "bandit",
-   "squad": 1,
-   "pos": [
-    -95,
-    135
-   ],
-   "patrolRadius": 20
-  },
-  {
-   "faction": "bandit",
    "squad": 2,
-   "pos": [
-    40,
-    140
+   "faction": "bandit",
+   "count": [
+    2,
+    3
    ],
-   "patrolRadius": 12
+   "patrolRadius": 12,
+   "spots": [
+    [
+     40,
+     140
+    ],
+    [
+     60,
+     122
+    ],
+    [
+     25,
+     130
+    ],
+    [
+     65,
+     155
+    ],
+    [
+     50,
+     100
+    ]
+   ],
+   "name": "창고"
   },
   {
-   "faction": "bandit",
-   "squad": 2,
-   "pos": [
-    60,
-    122
-   ],
-   "patrolRadius": 12
-  },
-  {
-   "faction": "bandit",
    "squad": 3,
-   "pos": [
-    -130,
-    20
-   ],
-   "patrolRadius": 14
-  },
-  {
    "faction": "bandit",
-   "squad": 3,
-   "pos": [
-    -150,
-    -10
+   "count": [
+    1,
+    3
    ],
-   "patrolRadius": 14
+   "patrolRadius": 14,
+   "spots": [
+    [
+     -130,
+     20
+    ],
+    [
+     -150,
+     -10
+    ],
+    [
+     -112,
+     -25
+    ],
+    [
+     -170,
+     0
+    ],
+    [
+     -105,
+     10
+    ]
+   ],
+   "name": "발전소 본관"
   },
   {
-   "faction": "cleaner",
+   "squad": 4,
+   "faction": "bandit",
+   "name": "떠돌이 밴딧",
+   "chance": 0.5,
+   "count": [
+    2,
+    2
+   ],
+   "patrolRadius": 16,
+   "sites": [
+    [
+     [
+      -40,
+      71
+     ],
+     [
+      -32,
+      77
+     ]
+    ],
+    [
+     [
+      -60,
+      -90
+     ],
+     [
+      -52,
+      -84
+     ]
+    ],
+    [
+     [
+      -20,
+      -10
+     ],
+     [
+      -12,
+      -4
+     ]
+    ]
+   ]
+  },
+  {
    "squad": 10,
-   "pos": [
-    178,
-    0
+   "faction": "cleaner",
+   "count": [
+    2,
+    2
    ],
-   "patrolRadius": 4
+   "patrolRadius": 4,
+   "spots": [
+    [
+     178,
+     0
+    ],
+    [
+     181,
+     -5
+    ],
+    [
+     184,
+     6
+    ]
+   ],
+   "name": "다리 동쪽 초소"
   },
   {
-   "faction": "cleaner",
-   "squad": 10,
-   "pos": [
-    181,
-    -5
-   ],
-   "patrolRadius": 4
-  },
-  {
-   "faction": "cleaner",
    "squad": 11,
-   "pos": [
-    195,
-    -28
+   "faction": "cleaner",
+   "count": [
+    2,
+    3
    ],
-   "patrolRadius": 8
+   "patrolRadius": 8,
+   "spots": [
+    [
+     195,
+     -28
+    ],
+    [
+     222,
+     -36
+    ],
+    [
+     200,
+     -55
+    ],
+    [
+     225,
+     -55
+    ],
+    [
+     190,
+     -45
+    ]
+   ],
+   "name": "연구 시설"
   },
   {
-   "faction": "cleaner",
-   "squad": 11,
-   "pos": [
-    222,
-    -36
-   ],
-   "patrolRadius": 8
-  },
-  {
-   "faction": "cleaner",
-   "squad": 11,
-   "pos": [
-    200,
-    -55
-   ],
-   "patrolRadius": 8
-  },
-  {
-   "faction": "cleaner",
    "squad": 12,
-   "pos": [
-    205,
-    88
-   ],
-   "patrolRadius": 10
-  },
-  {
    "faction": "cleaner",
-   "squad": 12,
-   "pos": [
-    225,
-    108
+   "count": [
+    2,
+    2
    ],
-   "patrolRadius": 10
+   "patrolRadius": 10,
+   "spots": [
+    [
+     208,
+     90
+    ],
+    [
+     225,
+     108
+    ],
+    [
+     215,
+     95
+    ],
+    [
+     200,
+     105
+    ]
+   ],
+   "name": "변전소"
   }
  ],
  "questSpots": [

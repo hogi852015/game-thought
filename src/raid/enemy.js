@@ -9,6 +9,7 @@ import { pickWeighted, rand, randInt, chance, clamp } from '../core/rng.js';
 import { playGunshot, playUI } from '../core/audio.js';
 
 const AI = BAL.ai;
+const HR = BAL.ai.hitReact;
 const deg = THREE.MathUtils.degToRad;
 
 // 부위 히트박스 (지역 좌표: 발=0, 앞=-z)
@@ -51,6 +52,8 @@ export class Enemy {
     this.thinkT = rand(0, AI.thinkInterval); this.senseT = rand(0, 0.15);
     this.reactT = 0; this.burstLeft = 0; this.burstT = 0; this.shotsThisFight = 0;
     this.reloadT = 0; this.coverT = 0; this.flinch = 0; this.dead = false;
+    // 부위 피격 반응: 다리(휘청·느려짐), 팔(조준 흔들림), 머리(잠깐 멍함)
+    this.stumbleT = 0; this.legSlowT = 0; this.armShakeT = 0; this.stunT = 0; this.hitArm = 'armR';
     this.speedNow = 0; this.walkPhase = rand(0, 6);
     this.buildModel();
     this.changeState('patrol');
@@ -146,14 +149,35 @@ export class Enemy {
     if (kind === 'gunshot' && this.state === 'combat') return;
     if (kind === 'ally') { this.lastKnown = [pos[0], this.raid.col.groundAt(pos[0], pos[2]), pos[2]]; this.aware = Math.max(this.aware, 0.7); }
   }
-  onHit(fromPos, part) {
+  onHit(fromPos, part, r = null) {
     this.lastHurt = this.raid.time;
     this.damageWindow += 1;
     this.flinch = 1;
+    this.hitReact(part, r);
     this.aware = Math.max(this.aware, 0.9);
     this.lastKnown = [fromPos[0], this.raid.col.groundAt(fromPos[0], fromPos[2]), fromPos[2]];
     if (this.state !== 'combat' && this.state !== 'retreat') this.queued = 'combat';
     if (chance(0.4)) this.bark('hit');
+  }
+
+  /** 맞은 부위에 따라 몸이 반응한다. 막힌 탄(헬멧·조끼)도 충격은 받는다 */
+  hitReact(part, r) {
+    if (part === 'legL' || part === 'legR') {
+      this.stumbleT = HR.legStumbleSeconds; this.legSlowT = HR.legSlowSeconds; this.hitLeg = part;
+    } else if (part === 'armL' || part === 'armR') {
+      this.armShakeT = HR.armShakeSeconds; this.hitArm = part;
+      this.burstT = Math.max(this.burstT, HR.armBurstDelay); this.burstLeft = Math.min(this.burstLeft, 1);
+    } else if (part === 'head') {
+      this.stunT = HR.headStunSeconds; this.burstT = Math.max(this.burstT, HR.headStunSeconds);
+    }
+  }
+  /** 다리 상태에 따른 이동 속도 배율 */
+  legMul() {
+    let m = 1;
+    if (this.stumbleT > 0) m = 0.1;
+    else if (this.legSlowT > 0) m = HR.legSlowMul + (1 - HR.legSlowMul) * (1 - this.legSlowT / HR.legSlowSeconds) * 0.5;
+    if (this.body.legFractured()) m *= HR.limpMul;
+    return m;
   }
 
   // ---------- 판단 (0.3초마다) ----------
@@ -185,6 +209,8 @@ export class Enemy {
     if (this.thinkT <= 0) { this.thinkT += AI.thinkInterval; this.think(); }
     this.damageWindow = Math.max(0, this.damageWindow - dt * 0.4);
     if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) { this.inMag = this.magSize; } }
+    this.stumbleT = Math.max(0, this.stumbleT - dt); this.legSlowT = Math.max(0, this.legSlowT - dt);
+    this.armShakeT = Math.max(0, this.armShakeT - dt); this.stunT = Math.max(0, this.stunT - dt);
 
     let speed = 0, face = null;
     switch (this.state) {
@@ -237,7 +263,7 @@ export class Enemy {
       this.coverT = Math.max(0, this.coverT - dt);
       // 반응 시간 뒤에 쏜다 (예고: 외침과 조준 동작)
       if (this.reactT > 0) { this.reactT -= dt; this.aiming = true; }
-      else this.shootLogic(dt);
+      else if (this.stunT <= 0) this.shootLogic(dt);
       // 맞고 있으면 엄폐로
       if (this.damageWindow > 1.2 && !this.coverGoal && raid.time - this.lastCoverSearch > 2) this.findCover();
       if (this.coverGoal) { speed = this.f.runSpeed; }
@@ -263,7 +289,8 @@ export class Enemy {
     this.strafeT = (this.strafeT || 0) - dt;
     if (this.strafeT <= 0) { this.strafeT = rand(1.2, 2.5); this.strafeDir = chance(0.5) ? 1 : chance(0.5) ? -1 : 0; }
     if (!this.strafeDir) return;
-    const sx = Math.cos(this.yaw) * this.strafeDir * 1.4, sz = -Math.sin(this.yaw) * this.strafeDir * 1.4;
+    const k = 1.4 * this.legMul();
+    const sx = Math.cos(this.yaw) * this.strafeDir * k, sz = -Math.sin(this.yaw) * this.strafeDir * k;
     this.vel[0] = sx; this.vel[2] = sz;
     this.raid.col.moveCharacter(this.pos, this.vel, dt, 0.35, 1.75, 0.45, this.moveState);
   }
@@ -312,7 +339,9 @@ export class Enemy {
     const dir = new THREE.Vector3(tp[0] - o[0], tp[1] - o[1], tp[2] - o[2]).normalize();
     if (missOffset) { const side = new THREE.Vector3(-dir.z, 0, dir.x).normalize(); tp[0] += side.x * missOffset; tp[2] += side.z * missOffset; tp[1] += rand(-0.3, 0.6); dir.set(tp[0] - o[0], tp[1] - o[1], tp[2] - o[2]).normalize(); }
     const moving = Math.min(1, pl.speedNow / 4);
-    const err = deg(this.f.aimError + d / 40 + moving * 1.2 + (suppress ? 2 : 0)) * (this.flinch > 0.3 ? 2 : 1);
+    // 팔에 맞으면 한동안 조준이 흔들리고(점점 가라앉음), 팔이 부러지면 계속 덜 정확하다
+    const armShake = HR.armAimErrorDeg * (this.armShakeT / HR.armShakeSeconds);
+    const err = deg(this.f.aimError + d / 40 + moving * 1.2 + (suppress ? 2 : 0) + armShake) * (this.flinch > 0.3 ? 2 : 1) * (this.body.armFractured() ? HR.armFracturedAimMul : 1);
     const a = AMMO[this.ammoId];
     const fwd = dir;
     for (let i = 0; i < (a.pellets || 1); i++) {
@@ -355,7 +384,8 @@ export class Enemy {
       const dx = wp[0] - this.pos[0], dz = wp[1] - this.pos[2], d = Math.hypot(dx, dz);
       if (d < Math.max(0.6, speed * dt * 1.5)) { this.pathI++; this.lastProg = Infinity; }
       else {
-        vx = (dx / d) * speed; vz = (dz / d) * speed;
+        const sp = speed * this.legMul();
+        vx = (dx / d) * sp; vz = (dz / d) * sp;
         if (!face) this.turnTo(Math.atan2(-dx, -dz), dt, 5);
         // 막힘 검사: 2초 동안 가까워지지 않으면 길을 다시 찾는다
         this.stuckT += dt;
@@ -392,6 +422,19 @@ export class Enemy {
     this.gunMesh.rotation.x = aim ? 0 : 0.9;
     this.flinch = Math.max(0, this.flinch - dt * 3);
     this.parts.thorax.rotation.x = -this.flinch * 0.3; this.parts.head.rotation.x = -this.flinch * 0.4;
+    // 다리에 맞으면 무릎이 꺾이듯 주저앉았다 일어나고, 다리가 부러지면 절뚝인다
+    const limp = this.body.legFractured() ? Math.abs(Math.sin(this.walkPhase)) * Math.min(1, this.speedNow) * 0.08 : 0;
+    const dip = (this.stumbleT > 0 ? Math.sin((this.stumbleT / HR.legStumbleSeconds) * Math.PI) * 0.35 : 0) + limp;
+    m.position.y = this.pos[1] - dip;
+    if (this.stumbleT > 0) { const leg = this.parts[this.hitLeg || 'legL']; leg.rotation.x = -0.6 * Math.sin((this.stumbleT / HR.legStumbleSeconds) * Math.PI); }
+    m.rotation.z = this.stumbleT > 0 ? (this.hitLeg === 'legR' ? 0.15 : -0.15) * Math.sin((this.stumbleT / HR.legStumbleSeconds) * Math.PI) : 0;
+    // 팔에 맞으면 그 팔과 총이 떨린다
+    if (this.armShakeT > 0) {
+      const k = this.armShakeT / HR.armShakeSeconds, w = Math.sin(this.raid.time * 23) * 0.25 * k;
+      this.parts[this.hitArm].rotation.x += w; this.gunMesh.rotation.x += w * 0.6; this.gunMesh.rotation.z = w * 0.5;
+    } else this.gunMesh.rotation.z = 0;
+    if (this.stunT > 0) this.parts.head.rotation.z = Math.sin(this.raid.time * 9) * 0.2 * (this.stunT / HR.headStunSeconds);
+    else this.parts.head.rotation.z = 0;
   }
 
   // ---------- 피격 ----------

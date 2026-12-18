@@ -288,3 +288,75 @@ test('두 번째 캐릭터 쿨타임 15분, 살아 나오면 가진 것 전부 �
   const ids = stash.items.map((o) => o.id);
   assert.ok(ids.includes('gpu') && ids.includes('bp_small'));
 });
+
+// ---------- B 묶음: 배치 변동, 조준 흔들림, 숨참기 ----------
+import { rollEnemies, rollContainers, allEnemySpots } from '../src/sim/layout.js';
+import { swayAmplitude, Breath } from '../src/sim/aim.js';
+import { BAL as BAL_B } from '../src/core/data.js';
+
+test('배치 변동: 분대는 후보 자리 중 count 범위만큼, 매판 다른 자리', () => {
+  const map = MAPS.riverside;
+  const seen = new Set();
+  let total = 0;
+  for (let i = 0; i < 300; i++) {
+    const es = rollEnemies(map);
+    total += es.length;
+    for (const g of map.enemyGroups) {
+      const n = es.filter((e) => e.squad === g.squad).length;
+      if (g.chance == null) assert.ok(n >= g.count[0] && n <= g.count[1], `분대 ${g.squad}: ${n}명`);
+      else assert.ok(n === 0 || (n >= g.count[0] && n <= g.count[1]));
+    }
+    for (const e of es) seen.add(e.pos.join(','));
+  }
+  const avg = total / 300;
+  assert.ok(avg > 14 && avg < 20, `평균 ${avg.toFixed(1)}명 (전에는 고정 17명)`);
+  assert.equal(seen.size, allEnemySpots(map).length, '모든 후보 자리가 언젠가는 쓰인다');
+});
+
+test('배치 변동: 묶음 상자는 pick 범위만큼, 희귀 상자는 확률로', () => {
+  const map = MAPS.riverside;
+  let weapon = 0, fuelMin = 99;
+  for (let i = 0; i < 400; i++) {
+    const cs = rollContainers(map);
+    for (const [g, { pick }] of Object.entries(map.lootGroups).filter(([k]) => k !== '_doc')) {
+      const n = cs.filter((c) => c.group === g).length;
+      assert.ok(n >= pick[0] && n <= pick[1], `${g}: ${n}개`);
+    }
+    fuelMin = Math.min(fuelMin, cs.filter((c) => c.type === 'fuel_spot').length);
+    weapon += cs.filter((c) => c.type === 'weapon_box').length;
+  }
+  assert.ok(fuelMin >= 2, '연료 보관함은 매판 최소 2곳');
+  const rate = weapon / (400 * map.containers.filter((c) => c.type === 'weapon_box').length);
+  assert.ok(Math.abs(rate - 0.6) < 0.08, `무기 상자 출현율 ${rate.toFixed(2)}`);
+});
+
+test('조준 흔들림: 평소엔 아주 작고, 달린 직후·제압·숨 가쁨이면 커지고, 숨참기면 거의 멈춘다', () => {
+  const rest = { adsT: 1, exert: 0, suppression: 0, armFractured: false, outOfBreath: 0, staminaFrac: 1, crouch: 0 };
+  const a0 = swayAmplitude(rest);
+  assert.ok(a0 > 0 && a0 < 0.2, `평소 ${a0}°`);
+  assert.ok(swayAmplitude({ ...rest, exert: 1 }) > a0 * 4, '달린 직후');
+  assert.ok(swayAmplitude({ ...rest, suppression: 1 }) > a0 * 4, '제압');
+  assert.ok(swayAmplitude({ ...rest, armFractured: true }) > a0 * 3, '팔 골절');
+  assert.ok(swayAmplitude({ ...rest, outOfBreath: 1 }) > a0 * 4, '숨 가쁨');
+  assert.ok(swayAmplitude({ ...rest, exert: 1, holdMul: BAL_B.player.breath.holdSwayMul }) < a0 * 1.5, '숨참기면 달린 직후도 거의 멈춤');
+});
+
+test('숨참기: 4초 참으면 숨이 터지고(스태미나 소모), Shift 를 떼고 숨이 돌아와야 다시 참는다', () => {
+  const B = BAL_B.player.breath, b = new Breath(), dt = 1 / 60;
+  let stam = 100, events = [];
+  const step = (want, secs) => { for (let i = 0; i < secs * 60; i++) { const r = b.update(dt, want, stam); stam -= r.staminaCost; if (r.event) events.push(r.event); } };
+  step(true, 1);
+  assert.ok(b.holding && b.swayMul() < 0.2, '참는 중엔 흔들림이 줄어든다');
+  step(true, B.holdSeconds - 1 + 0.05);
+  assert.deepEqual(events, ['hold', 'gasp']);
+  assert.ok(b.outOfBreath > 0.95, '숨이 가쁘다');
+  assert.ok(stam < 100 - B.exhaustStaminaCost - B.drainPerSecond * 3, `스태미나 ${stam.toFixed(0)}`);
+  step(true, 1);
+  assert.ok(!b.holding, 'Shift 를 계속 누르고 있어도 다시 안 참는다');
+  step(false, 0.1); step(true, 0.1);
+  assert.ok(!b.holding, '숨이 덜 돌아왔으면 못 참는다');
+  step(false, 2); step(true, 0.1);
+  assert.ok(b.holding, '숨이 돌아오면 다시 참는다');
+  step(false, 0.1);
+  assert.equal(events.at(-1), 'release');
+});

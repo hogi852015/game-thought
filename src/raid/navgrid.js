@@ -18,6 +18,7 @@ export class NavGrid {
   /** 상자가 덮는 칸을 막거나(1) 연다(0). 사람 높이에 걸리는 상자만 본다. */
   stampBox(b, value, margin = 0.3) {
     if (!b.move) return;
+    if (b.navMargin != null) margin = b.navMargin; // 얇은 문짝은 칸 가운데를 덮도록 더 넓게
     const base = b.base ?? 0; // 언덕 위에 놓인 상자는 그 땅 높이 기준
     if (b.max[1] <= base + 0.45 || b.min[1] >= base + 1.7) return;
     const [c0x, c0z] = this.toCell(b.min[0] - margin, b.min[2] - margin);
@@ -25,7 +26,7 @@ export class NavGrid {
     for (let cz = Math.max(0, c0z); cz <= Math.min(this.n - 1, c1z); cz++)
       for (let cx = Math.max(0, c0x); cx <= Math.min(this.n - 1, c1x); cx++) {
         const [x, z] = this.center(cx, cz);
-        if (x > b.min[0] - margin && x < b.max[0] + margin && z > b.min[2] - margin && z < b.max[2] + margin)
+        if (x >= b.min[0] - margin && x <= b.max[0] + margin && z >= b.min[2] - margin && z <= b.max[2] + margin) // 정수 좌표 벽(가운데가 칸 경계)도 막히게 경계 포함
           this.blocked[this.idx(cx, cz)] = value;
       }
   }

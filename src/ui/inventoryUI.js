@@ -12,7 +12,7 @@ import { playUI } from '../core/audio.js';
 
 const CELL = 46;
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const TYPE_COLORS = { weapon: '#3b3f36', ammo: '#5b4b2b', mag: '#3a3a3a', armor: '#34402f', helmet: '#34402f', rig: '#3d4a33', backpack: '#3d4a33', med: '#5a2e2e', rad: '#4f5a1f', quest: '#6a4a14', junk: '#45423b', valuable: '#5d4f1e', mask: '#2e3c40', suit: '#5a5a1f', filter: '#2e3c40', mod: '#36403f' };
+const TYPE_COLORS = { weapon: '#3b3f36', ammo: '#5b4b2b', mag: '#3a3a3a', armor: '#34402f', helmet: '#34402f', rig: '#3d4a33', backpack: '#3d4a33', med: '#5a2e2e', rad: '#4f5a1f', quest: '#6a4a14', junk: '#45423b', valuable: '#5d4f1e', mask: '#2e3c40', suit: '#5a5a1f', filter: '#2e3c40', mod: '#36403f', key: '#5e5a2a' };
 
 export class InventoryUI {
   constructor(root, app) {
@@ -206,6 +206,7 @@ export class InventoryUI {
     if (d.type === 'mod') lines.push(modDesc(inst.id), '총 위에 끌어다 놓거나 총 우클릭 → 개조');
     if (d.useTime) lines.push(`사용 ${d.useTime}초 (우클릭 → 사용)`);
     if (d.type === 'quest') lines.push('퀘스트 아이템');
+    if (d.type === 'key') lines.push(`${d.desc}`, `남은 사용 ${inst.uses ?? d.uses}/${d.uses}회 · 0회가 되면 부러진다`);
     this.tip.innerHTML = lines.join('<br>');
     const r = anchor.getBoundingClientRect();
     this.tip.style.display = 'block';

@@ -1,5 +1,5 @@
 {
- "_doc": "강변 화력발전소 맵. 좌표: x=동쪽, z=남쪽, y=위 (미터). 건물은 외벽+문 틈으로 자동 생성. requires 는 맵 상태 조건(power, bridge)",
+ "_doc": "강변 화력발전소 맵. 좌표: x=동쪽, z=남쪽, y=위 (미터). 건물은 외벽+문 틈으로 자동 생성. requires 는 맵 상태 조건(power, bridge). extracts[].marker = 탈출구를 알려 주는 사물(트럭·터널·엘리베이터·보트), opening = 외곽 담장에 내는 틈 [변, 시작, 끝](보이지 않는 벽만 남아 바깥 길이 보인다)",
  "id": "riverside",
  "name": "강변 화력발전소",
  "size": 500,
@@ -69,22 +69,18 @@
   {
    "id": "checkpoint",
    "name": "서쪽 검문소",
-   "pos": [
-    -242,
-    0
-   ],
-   "radius": 7,
-   "requires": null
+   "pos": [-236.4, 0.6],
+   "radius": 5,
+   "requires": null,
+   "marker": {"kind": "truck", "front": [-249.6, 0.6], "dir": [1, 0], "opening": ["w", -7, 7]}
   },
   {
    "id": "rail_tunnel",
    "name": "철도 터널",
-   "pos": [
-    -150,
-    242
-   ],
-   "radius": 7,
-   "requires": null
+   "pos": [-150, 245],
+   "radius": 5,
+   "requires": null,
+   "marker": {"kind": "tunnel", "mouth": [-150, 250], "width": 6, "height": 5.5, "railFrom": 197, "opening": ["s", -153, -147]}
   },
   {
    "id": "elevator",
@@ -94,7 +90,8 @@
     -33
    ],
    "radius": 2.8,
-   "requires": "power"
+   "requires": "power",
+   "marker": {"kind": "elevator", "panel": "elevator_panel"}
   },
   {
    "id": "boat",
@@ -104,7 +101,8 @@
     -215
    ],
    "radius": 6,
-   "requires": null
+   "requires": null,
+   "marker": {"kind": "boat", "at": [155.5, -215]}
   }
  ],
  "buildings": [
@@ -3899,6 +3897,8 @@
   ]
  },
  "cover": [
+  {"type": "line", "name": "검문소 바리케이드", "pts": [[-244.5, -9], [-244.5, -1.5]], "h": 1.1, "t": 0.6, "mat": "barrier", "piece": 2, "gap": 0.15},
+  {"type": "line", "name": "검문소 바리케이드", "pts": [[-244.5, 2.7], [-244.5, 9]], "h": 1.1, "t": 0.6, "mat": "barrier", "piece": 2, "gap": 0.15},
   {"type": "line", "name": "발전소 담", "pts": [[-196, -56], [-144, -56]], "h": 3.2, "t": 0.5, "mat": "concrete", "piece": 4},
   {"type": "line", "pts": [[-130, -56], [-74, -56]], "h": 3.2, "t": 0.5, "mat": "concrete", "piece": 4},
   {"type": "line", "pts": [[-196, 56], [-144, 56]], "h": 3.2, "t": 0.5, "mat": "concrete", "piece": 4},

@@ -133,6 +133,66 @@ export function coverBoxes(map, terrain) {
   return out;
 }
 
+/** 외곽 담장. 탈출구 marker.opening 자리는 보이지 않는 벽만 남겨 바깥(길·터널)이 보이게 한다 */
+export function edgeBoxes(map) {
+  const [lo, hi] = map.bounds;
+  const sides = {
+    n: (a, b) => ({ min: [a, 0, lo - 2], max: [b, 5, lo] }),
+    s: (a, b) => ({ min: [a, 0, hi], max: [b, 5, hi + 2] }),
+    w: (a, b) => ({ min: [lo - 2, 0, a], max: [lo, 5, b] }),
+    e: (a, b) => ({ min: [hi, 0, a], max: [hi + 2, 5, b] }),
+  };
+  const out = [];
+  for (const [side, mk] of Object.entries(sides)) {
+    const [a0, b0] = side === 'n' || side === 's' ? [lo - 2, hi + 2] : [lo, hi];
+    const gaps = map.extracts.map((e) => e.marker?.opening).filter((o) => o && o[0] === side).map((o) => [o[1], o[2]]).sort((x, y) => x[0] - y[0]);
+    let cur = a0;
+    for (const [g0, g1] of gaps) {
+      if (g0 > cur) out.push({ ...mk(cur, g0), mat: 'concrete', tag: 'edge' });
+      out.push({ ...mk(g0, g1), mat: 'concrete', tag: 'edge', visible: false, shot: false });
+      cur = g1;
+    }
+    out.push({ ...mk(cur, b0), mat: 'concrete', tag: 'edge' });
+  }
+  return out;
+}
+
+/** 군용 트럭 크기(앞에서 뒤까지). world 의 트럭 그림도 이 값을 쓴다 */
+export const TRUCK = { length: 8, width: 2.5, height: 2.9 };
+
+/** 트럭 앞 끝·방향 → 바닥 직사각형 [x0, z0, x1, z1] */
+export function truckRect(m) {
+  const [fx, fz] = m.front, [dx, dz] = m.dir;
+  const bx = fx + dx * TRUCK.length, bz = fz + dz * TRUCK.length;
+  const hw = TRUCK.width / 2;
+  return [Math.min(fx, bx) - Math.abs(dz) * hw, Math.min(fz, bz) - Math.abs(dx) * hw, Math.max(fx, bx) + Math.abs(dz) * hw, Math.max(fz, bz) + Math.abs(dx) * hw];
+}
+
+/** 터널 입구 문틀(남쪽 담장에 붙은 콘크리트 포털). [x0, x1, z0, z1, y0, y1] 목록 */
+export function tunnelPortal(m) {
+  const [x, z] = m.mouth, hw = m.width / 2, H = m.height + 2, d = 2.4, side = 6;
+  return [
+    [x - hw - side, x - hw, z - d, z, 0, H],
+    [x + hw, x + hw + side, z - d, z, 0, H],
+    [x - hw, x + hw, z - d, z, m.height, H],
+  ];
+}
+
+/** 탈출구 표시 사물의 충돌 상자 (그림은 world 에서 따로 그린다) */
+export function extractBoxes(map) {
+  const out = [];
+  for (const e of map.extracts) {
+    const m = e.marker;
+    if (m?.kind === 'truck') {
+      const [x0, z0, x1, z1] = truckRect(m);
+      out.push({ min: [x0, 0, z0], max: [x1, TRUCK.height, z1], mat: 'metal', tag: 'extract', visible: false, name: '군용 트럭' });
+    } else if (m?.kind === 'tunnel') {
+      for (const [x0, x1, z0, z1, y0, y1] of tunnelPortal(m)) out.push({ min: [x0, y0, z0], max: [x1, y1, z1], mat: 'concrete', tag: 'extract', name: '터널 입구' });
+    }
+  }
+  return out;
+}
+
 export function allBoxes(map, terrain = null) {
   const [lo, hi] = map.bounds;
   const boxes = [];
@@ -141,11 +201,8 @@ export function allBoxes(map, terrain = null) {
   boxes.push(...coverBoxes(map, terrain));
   for (const t of map.landmarks) if (t.kind === 'cooling_tower') boxes.push(...towerBoxes(t));
   boxes.push(...riverBoxes(map));
-  // 외곽 담장
-  boxes.push({ min: [lo - 2, 0, lo - 2], max: [hi + 2, 5, lo], mat: 'concrete', tag: 'edge' });
-  boxes.push({ min: [lo - 2, 0, hi], max: [hi + 2, 5, hi + 2], mat: 'concrete', tag: 'edge' });
-  boxes.push({ min: [lo - 2, 0, lo], max: [lo, 5, hi], mat: 'concrete', tag: 'edge' });
-  boxes.push({ min: [hi, 0, lo], max: [hi + 2, 5, hi], mat: 'concrete', tag: 'edge' });
+  boxes.push(...edgeBoxes(map));
+  boxes.push(...extractBoxes(map));
   for (const [x, z, s] of map.trees) {
     const y = terrain ? terrain.height(x, z) - 0.2 : 0;
     boxes.push({ min: [x - 0.3 * s, y, z - 0.3 * s], max: [x + 0.3 * s, y + 7 * s, z + 0.3 * s], mat: 'tree', visible: false, tag: 'tree', base: Math.max(0, y + 0.2) });

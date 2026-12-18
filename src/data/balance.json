@@ -59,6 +59,7 @@
   "radius": 0.35,
   "stepHeight": 0.45,
   "fovHorizontal": 95,
+  "lean": { "offset": 0.38, "drop": 0.06, "rollDeg": 13, "speed": 9, "headRadius": 0.18, "chestK": 0.55 },
   "stamina": {
    "max": 100,
    "sprintDrain": 14,
@@ -228,6 +229,7 @@
   "_doc": "플레이어 사격 퍼짐 규칙. 정조준이면 연사 누적 퍼짐은 0, 이동 퍼짐은 adsMoveSpreadCut 비율만큼 줄인다. centerBias(0~1)가 클수록 탄이 조준점 가운데로 몰린다. hipMoveSpreadMul = 지향사격 중 이동 퍼짐에 곱하는 배율",
   "adsMoveSpreadCut": 0.75,
   "centerBias": 0.6,
-  "hipMoveSpreadMul": 0.3
+  "hipMoveSpreadMul": 0.3,
+  "shoulderSwapSeconds": 0.4
  }
 }

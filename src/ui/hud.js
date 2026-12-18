@@ -98,6 +98,7 @@ export class Hud {
     const m = raid.loadout.equip.mask; if (m && m.filter > 0 && p.radRate > 0.05) st.push(`<span>필터 ${Math.ceil(m.filter)}s</span>`);
     if (p.flashlight) st.push('<span>손전등</span>');
     if (p.crouchTarget) st.push('<span>앉음</span>');
+    if (w.shoulder < 0) st.push('<span>좌수</span>');
     const wname = w.inst ? ITEMS[w.inst.id].short : '맨손';
     st.push(`<span class="weap">${wname}${w.shellPref ? ' · ' + ITEMS[w.shellPref].short : ''}</span>`);
     this.status.innerHTML = st.join('');

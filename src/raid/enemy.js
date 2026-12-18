@@ -120,7 +120,7 @@ export class Enemy {
       const wide = this.state === 'combat' && d < 12;
       if (wide || cosA > Math.cos(deg(AI.fovDegrees / 2))) {
         // 머리와 가슴 두 점 (낮은 엄폐물 뒤도 제대로)
-        const chest = [pl.pos[0], pl.pos[1] + pl.eyeHeight() - 0.45, pl.pos[2]];
+        const chest = pl.chest();
         see = raid.col.lineClear(me, pe) || raid.col.lineClear(me, chest);
       }
     }
@@ -300,7 +300,7 @@ export class Enemy {
   fireAt(target, suppress) {
     const raid = this.raid, pl = raid.player;
     const o = [this.pos[0] + Math.cos(this.yaw) * 0.15, this.pos[1] + 1.45, this.pos[2] - Math.sin(this.yaw) * 0.15];
-    const tp = suppress ? [target[0], this.raid.col.groundAt(target[0], target[2]) + 1.1, target[2]] : [pl.pos[0], pl.pos[1] + pl.eyeHeight() - 0.5, pl.pos[2]];
+    const tp = suppress ? [target[0], this.raid.col.groundAt(target[0], target[2]) + 1.1, target[2]] : (() => { const c = pl.chest(); c[1] -= 0.05; return c; })();
     const d = Math.hypot(tp[0] - o[0], tp[2] - o[2]);
     // 일부러 빗나감: 교전 처음 2발은 70% 확률로 빗나간다
     let missOffset = 0;

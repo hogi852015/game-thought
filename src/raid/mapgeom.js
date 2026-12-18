@@ -73,6 +73,7 @@ export function towerBoxes(t) {
 export function riverBoxes(map) {
   const r = map.river, [lo, hi] = map.bounds;
   const out = [];
+  if (!r) return out;
   const cuts = [...r.crossings].sort((a, b) => a.z0 - b.z0);
   let z = lo;
   for (const c of cuts) {
@@ -196,25 +197,27 @@ export function extractBoxes(map) {
 export function allBoxes(map, terrain = null) {
   const [lo, hi] = map.bounds;
   const boxes = [];
-  for (const b of map.buildings) boxes.push(...buildingBoxes(b));
-  for (const b of map.boxes) boxes.push({ ...b });
+  for (const b of map.buildings || []) boxes.push(...buildingBoxes(b));
+  for (const b of map.boxes || []) boxes.push({ ...b });
   boxes.push(...coverBoxes(map, terrain));
-  for (const t of map.landmarks) if (t.kind === 'cooling_tower') boxes.push(...towerBoxes(t));
+  for (const t of map.landmarks || []) if (t.kind === 'cooling_tower') boxes.push(...towerBoxes(t));
   boxes.push(...riverBoxes(map));
   boxes.push(...edgeBoxes(map));
   boxes.push(...extractBoxes(map));
-  for (const [x, z, s] of map.trees) {
+  for (const [x, z, s] of map.trees || []) {
     const y = terrain ? terrain.height(x, z) - 0.2 : 0;
     boxes.push({ min: [x - 0.3 * s, y, z - 0.3 * s], max: [x + 0.3 * s, y + 7 * s, z + 0.3 * s], mat: 'tree', visible: false, tag: 'tree', base: Math.max(0, y + 0.2) });
   }
   map.containers.forEach((c, i) => {
     const [w, h, d, y] = CONTAINER_SIZES[c.type] || [1, 1, 1, 0];
     if (c.type === 'jacket') return;
-    boxes.push({ min: [c.pos[0] - w / 2, y, c.pos[2] - d / 2], max: [c.pos[0] + w / 2, y + h, c.pos[2] + d / 2], mat: 'container_' + c.type, tag: 'loot', visible: false, lootIndex: i });
+    const y0 = (c.pos[1] || 0) + y;
+    boxes.push({ min: [c.pos[0] - w / 2, y0, c.pos[2] - d / 2], max: [c.pos[0] + w / 2, y0 + h, c.pos[2] + d / 2], mat: 'container_' + c.type, tag: 'loot', visible: false, lootIndex: i, level: c.level || 0 });
   });
-  for (const it of map.interactables) {
+  for (const it of map.interactables || []) {
+    if (it.noBox) continue;
     const [w, h, d] = it.size;
-    boxes.push({ min: [it.pos[0] - w / 2, it.pos[1], it.pos[2] - d / 2], max: [it.pos[0] + w / 2, it.pos[1] + h, it.pos[2] + d / 2], tag: 'interact', visible: false });
+    boxes.push({ min: [it.pos[0] - w / 2, it.pos[1], it.pos[2] - d / 2], max: [it.pos[0] + w / 2, it.pos[1] + h, it.pos[2] + d / 2], tag: 'interact', visible: false, level: it.level || 0 });
   }
   for (const b of boxes) { if (b.move === undefined) b.move = true; if (b.shot === undefined) b.shot = true; }
   return boxes;

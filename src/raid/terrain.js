@@ -41,6 +41,8 @@ export class Terrain {
     const t = map.terrain || {};
     this.hills = t.hills || [];
     this.heaps = t.heaps || [];
+    // 구덩이: 지하층 자리. 그 안의 땅 높이는 -depth 라서 지하 바닥 상자 위를 걸을 수 있다(위는 바닥판 상자가 덮는다)
+    this.pits = t.pits || [];
     this.cell = cell;
     this.lo = map.bounds[0] - 20;
     this.n = Math.round((map.bounds[1] - map.bounds[0] + 40) / cell) + 1; // 꼭짓점 수(한 변)
@@ -69,12 +71,14 @@ export class Terrain {
       const ww = smooth((hp.r * 1.1 - hillDist(hp, x, z)) / (hp.r * 0.35));
       if (ww > w) { w = ww; kind = idx + 1; }
     });
+    for (const p of this.pits) if (x > p.x0 + 1e-6 && x < p.x1 - 1e-6 && z > p.z0 + 1e-6 && z < p.z1 - 1e-6) return { h: -p.depth, w: 0, kind: 0 };
     return { h: Math.max(0, hill, heap), w, kind };
   }
   /** 땅 높이 (격자 쌍선형 보간) */
   height(x, z) {
     const fx = (x - this.lo) / this.cell, fz = (z - this.lo) / this.cell;
     if (fx < 0 || fz < 0 || fx >= this.n - 1 || fz >= this.n - 1) return 0;
+    for (const p of this.pits) if (x >= p.x0 + this.cell && x <= p.x1 - this.cell && z >= p.z0 + this.cell && z <= p.z1 - this.cell) return -p.depth;
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, n = this.n, H = this.h;
     const k = j * n + i;
     return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + n] * (1 - u) + H[k + n + 1] * u) * v;

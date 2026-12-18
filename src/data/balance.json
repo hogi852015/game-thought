@@ -160,6 +160,12 @@
   "grenade": 120,
   "containerOpen": 6
  },
+ "transit": {
+  "_doc": "맵 간 트랜짓(남주 확정). 연속 레이드: 몸·피폭·탄 그대로, 정산은 마지막 탈출 때만. sendBox = 전송칸 크기, tunnelSeconds = [가벼울 때, 무거울 때] 침수 터널 통과 시간(초), tunnelWeight = 그 기준 무게(kg), tunnelDose = 방독면 없을 때 받는 피폭, timeAdd/timeCap = 도착 때 남은 시간에 더하는 값/최대, closeAt = 레이드 시작 뒤 수문이 닫히는 시각, maxMoves = 레이드당 이동 횟수(왕복 1번)",
+  "holdSeconds": 4, "valveSeconds": 6, "valveSound": 180, "sendBox": [3, 3],
+  "tunnelSeconds": [120, 180], "tunnelWeight": [15, 45], "tunnelDose": 25,
+  "timeAdd": 900, "timeCap": 1800, "closeAt": 1320, "warnBefore": 120, "maxMoves": 2
+ },
  "raid": {
   "seconds": 1800,
   "extractSeconds": 8,

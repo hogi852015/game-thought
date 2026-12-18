@@ -12,15 +12,15 @@ const P = BAL.player;
 export class Player {
   constructor(raid, spawn, profile) {
     this.raid = raid;
-    this.pos = [spawn.pos[0], raid.col.groundAt(spawn.pos[0], spawn.pos[1]), spawn.pos[1]];
+    this.pos = [spawn.pos[0], spawn.y ?? raid.col.groundAt(spawn.pos[0], spawn.pos[1]), spawn.pos[1]];
     this.vel = [0, 0, 0];
     this.yaw = THREE.MathUtils.degToRad(spawn.yaw ?? 0); this.pitch = 0;
     this.crouch = 0; this.crouchTarget = 0;
     this.lean = 0; this.leanMax = 1; // -1 왼쪽 ~ 1 오른쪽. leanMax: 벽에 막혀 갈 수 있는 만큼
     this.moveState = { onGround: true };
     this.stamina = P.stamina.max; this.staminaDelay = 0;
-    this.body = new Body();
-    if (profile.health) { Object.assign(this.body.hp, profile.health.hp); Object.assign(this.body.max, profile.health.max); }
+    this.body = profile.body || new Body(); // 트랜짓: 앞 맵의 몸(출혈·골절 포함) 그대로
+    if (!profile.body && profile.health) { Object.assign(this.body.hp, profile.health.hp); Object.assign(this.body.max, profile.health.max); }
     this.dose = profile.dose || 0;
     this.iodine = 0;
     this.action = null; // 의약품 사용 등 시간 걸리는 행동
@@ -61,17 +61,17 @@ export class Player {
   weight() { return loadoutWeight(this.loadout); }
 
   surface() {
-    const [x, , z] = this.pos, map = this.raid.map, r = map.river;
-    if (x > r.x0 && x < r.x1) {
+    const [x, y, z] = this.pos, map = this.raid.map, r = map.river;
+    if (r && x > r.x0 && x < r.x1) {
       for (const c of r.crossings) if (z > c.z0 && z < c.z1) return c.kind === 'ford' ? 'water' : c.kind === 'drain' ? 'concrete' : 'metal';
     }
+    if (this.raid.insideAt(x, y, z)) return 'concrete';
     if (this.pos[1] - this.raid.col.groundAt(x, z) > 0.3) return 'metal';
-    for (const b of map.buildings) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) return 'concrete';
     return 'dirt';
   }
   indoors() {
-    const [x, , z] = this.pos;
-    return this.raid.map.buildings.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) || this.raid.inDark(x, z);
+    const [x, y, z] = this.pos;
+    return this.raid.insideAt(x, y, z) || this.raid.inDark(x, z, y);
   }
 
   speedMul() {

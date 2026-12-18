@@ -76,6 +76,22 @@ class Builder {
       cur = g1;
     }
     piece(cur, b, 0, H);
+    // 바깥 벽의 막힌 곳에는 그림만 있는 창(닫힌 집). 충돌 없음
+    if (props.outer && !props.noWin) {
+      const { L, D } = this.F;
+      const out = axis === 'u' ? (c < D / 2 ? -1 : 1) : (c < L / 2 ? -1 : 1);
+      const off = out * (t / 2 + 0.03);
+      for (let f = 0; f * FH < H - 1; f++) {
+        for (let s0 = a + 1.4; s0 + 1.2 <= b - 0.6; s0 += 3.2) {
+          const s1 = s0 + 1.2;
+          if (gaps.some(([g0, g1, y0, y1]) => g1 > s0 - 0.7 && g0 < s1 + 0.7 && y1 > f * FH && y0 < f * FH + FH)) continue;
+          const y0 = Y + f * FH + 0.9, y1 = Y + f * FH + 2.2;
+          if (y1 > Y + H) continue;
+          const [x0, z0, x1, z1] = axis === 'u' ? rectW(this.F, s0, c + off - 0.02, s1, c + off + 0.02) : rectW(this.F, c + off - 0.02, s0, c + off + 0.02, s1);
+          this.out.decor.push({ min: [x0, y0, z0], max: [x1, y1, z1], color: (f + Math.floor(s0)) % 5 === 0 ? '#5a5f5c' : '#2c3236' });
+        }
+      }
+    }
   }
   /** 바닥판(구멍 하나 뚫을 수 있음): 윗면 높이 Y */
   slab(u0, v0, u1, v1, Y, hole = null, props = {}) {
@@ -240,8 +256,8 @@ function tower(B) {
     const flats = [{ u0: TO, u1: su, open: openL, door: su, side: -1 }, { u0: lobby[1], u1: L - TO, open: openR, door: lobby[1], side: 1 }];
     if (!inStairs) {
       // 계단으로 못 가는 가운데 층(엘리베이터로도 안 섬): 바깥 벽과 바닥판만
-      B.wallU(TO / 2, 0, L, Y, h, [], TO, { level: k });
-      B.wallU(D - TO / 2, 0, L, Y, h, [], TO, { level: k });
+      B.wallU(TO / 2, 0, L, Y, h, [], TO, { level: k, outer: true });
+      B.wallU(D - TO / 2, 0, L, Y, h, [], TO, { level: k, outer: true });
       B.slab(0, 0, L, D, (k + 1) * FH, null, { level: k + 1 });
       continue;
     }
@@ -264,7 +280,8 @@ function tower(B) {
       // 열린 엘리베이터 문 뒤 칸 바닥과 벽(실제로 타지는 않고, 상호작용으로 오르내린다)
       B.box(lobby[0], 3.1, lobby[1], 6, Y, Y + 0.05, { mat: 'metal', color: '#4a4d4c', level: k });
       const [ex, ez] = B.wp((lobby[0] + lobby[1]) / 2, 2.6);
-      B.out.interactables.push({ id: `${s.id}_lift_${k}`, kind: 'lift', name: '엘리베이터', pos: [ex, Y, ez], size: [1.8, 2.3, 0.4], level: k, building: s.id, requires: 'power', holdSeconds: 2 });
+      const stand = B.wp((lobby[0] + lobby[1]) / 2, 1.4);
+      B.out.interactables.push({ id: `${s.id}_lift_${k}`, kind: 'lift', name: '엘리베이터', pos: [ex, Y, ez], size: [1.8, 2.3, 0.4], level: k, building: s.id, requires: 'power', holdSeconds: 2, noBox: true, stand });
     }
     B.wallU(6, lobby[0], lobby[1], Y, h, [], T, { level: k });
     B.wallV(lobby[1], TO, D - TO, Y, h, flats[1].open ? [{ at: sv + 0.75, w: 1.0, y0: 0, y1: 2.1 }] : [], T, { level: k });
@@ -355,7 +372,7 @@ function corridor(B) {
 function podium(B) {
   const s = B.s, { L, D } = B.F;
   const H = s.height ?? 4;
-  const P0 = { level: 0, outer: true };
+  const P0 = { level: 0, outer: true, noWin: true };
   // 바깥 벽: 차량 출입구(왼쪽 끝 벽), 사람 문(오른쪽 끝 벽)
   const ops = (side) => (s.doors || []).filter((d) => d.side === side).map((d) => ({ at: d.at, w: d.w, y0: 0, y1: d.h ?? 2.4 }));
   B.wallU(TO / 2, 0, L, 0, H, ops('front'), TO, { ...P0, mat: 'concrete', color: '#8c8478' });
@@ -409,7 +426,7 @@ function podium(B) {
       B.wallU(st[1] - T / 2, st[0] - T, st[0] + SW + T, 0.05, H - 0.4, [{ at: st[0] + SW / 2, w: 1.4, y0: 0, y1: 2.2 }], T, { level: 0, mat: 'concrete', color: '#6f6b63' });
       // 철문(상호작용으로 열면 사라짐)
       const [gx0, gz0, gx1, gz1] = B.rect(st[0] + SW / 2 - 0.72, st[1] - 0.22, st[0] + SW / 2 + 0.72, st[1] - 0.08);
-      B.out.boxes.push({ min: [gx0, 0.05, gz0], max: [gx1, 2.25, gz1], mat: 'metal', color: '#4b4e4c', tag: 'gate', gate: s.id + '_gate', level: 0 });
+      B.out.boxes.push({ min: [gx0, 0.05, gz0], max: [gx1, 2.25, gz1], mat: 'metal', color: '#4b4e4c', tag: 'gate', gate: s.id + '_gate', level: 0, visible: false });
       const [cx, cz] = B.wp(st[0] + SW / 2, st[1] - 0.15);
       const [ix, iz] = B.wp(st[0] + SW / 2, st[1] + 0.6); // 안쪽(계단참)
       B.out.interactables.push({ id: s.id + '_gate', kind: 'gate', name: '철문', pos: [cx, 0.05, cz], size: [1.4, 2.2, 0.14], inside: [ix, iz], insideR: 1.4 });
@@ -467,7 +484,7 @@ const KINDS = { apartment, tower, corridor, podium };
  * { boxes, containers, interactables, navLayers, navLinks, enemyGroups, pits, darkZones, footprints, roofs, stairRects }
  */
 export function expandStructures(map, rng = Math.random) {
-  const out = { boxes: [], containers: [], interactables: [], navLayers: [], navLinks: [], enemyGroups: [], pits: [], darkZones: [], footprints: [], roofs: [], stairRects: [], tunnelMouths: [], navDoors: [], _landing: {} };
+  const out = { boxes: [], containers: [], interactables: [], navLayers: [], navLinks: [], enemyGroups: [], pits: [], darkZones: [], footprints: [], roofs: [], stairRects: [], tunnelMouths: [], navDoors: [], decor: [], _landing: {} };
   for (const s of map.structures || []) {
     const fn = KINDS[s.kind];
     if (!fn) throw new Error(`structure kind ${s.kind}`);
@@ -481,7 +498,7 @@ export function expandStructures(map, rng = Math.random) {
 
 /** 맵 + 펼친 구조물 → 한 판에 쓸 맵(원본은 그대로) */
 export function withStructures(map, rng = Math.random) {
-  if (!map.structures?.length) return { ...map, footprints: [], roofs: [], navLayers: [], navLinks: [], navDoors: [], stairRects: [], tunnelMouths: [] };
+  if (!map.structures?.length) return { ...map, footprints: [], roofs: [], navLayers: [], navLinks: [], navDoors: [], stairRects: [], tunnelMouths: [], decor: [] };
   const x = expandStructures(map, rng);
   const terrain = { ...(map.terrain || {}), pits: [...(map.terrain?.pits || []), ...x.pits] };
   return {
@@ -492,6 +509,6 @@ export function withStructures(map, rng = Math.random) {
     interactables: [...(map.interactables || []), ...x.interactables],
     enemyGroups: [...(map.enemyGroups || []), ...x.enemyGroups],
     darkZones: [...(map.darkZones || []), ...x.darkZones],
-    navLayers: x.navLayers, navLinks: x.navLinks, navDoors: x.navDoors, footprints: x.footprints, roofs: x.roofs, stairRects: x.stairRects, tunnelMouths: x.tunnelMouths,
+    navLayers: x.navLayers, navLinks: x.navLinks, navDoors: x.navDoors, footprints: x.footprints, roofs: x.roofs, stairRects: x.stairRects, tunnelMouths: x.tunnelMouths, decor: x.decor,
   };
 }

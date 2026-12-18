@@ -14,6 +14,8 @@
     "lab_crate":   { "name": "연구 시설 상자", "size": [6, 4], "search": "large", "rolls": [2, 4], "entries": [["lab_drive",3,1,1],["fallout_sample",4,1,1],["gpu",2,1,1],["antirad",3,1,1],["ammo_762_bp",3,20,40],["mag_ak30",2,1,1],["scope_4x",1,1,1],["vest_c4",1,1,1],["hazmat",1,1,1],["surgery_kit",1,1,1]] },
     "cleaner_cache": { "name": "청소부 무기고", "size": [6, 5], "search": "large", "rolls": [2, 4], "entries": [["rifle_ak762",2,1,1],["rifle_m91",1,1,1],["ammo_762_bp",4,30,60],["ammo_54r_ap",2,10,20],["mag_ak30",3,1,1],["mag_ak45",1,1,1],["muzzle_sup762",1,1,1],["scope_4x",1,1,1],["stock_ak_heavy",1,1,1],["vest_c4",1,1,1],["helmet_c4",1,1,1],["medkit",2,1,1],["gpu",1,1,1]] },
 
+    "fuse_box":    { "name": "퓨즈함", "size": [2, 2], "search": "medium", "rolls": [1, 1], "entries": [["plant_fuse",1,1,1]] },
+    "body_cultist": { "name": "광신도 시체", "size": [5, 4], "search": "medium", "rolls": [1, 2], "entries": [["iodine",3,1,1],["bandage",3,1,1],["cigarettes",2,1,1],["filter",2,1,1],["ammo_12_buck",2,4,10],["ammo_762_ps",1,6,15],["gold_chain",1,1,1],["painkiller",1,1,1]] },
     "body_bandit": { "name": "밴딧 시체", "size": [5, 4], "search": "medium", "rolls": [0, 2], "entries": [["cigarettes",3,1,1],["bandage",3,1,1],["canned_food",2,1,1],["ammo_9_fmj",2,6,15],["ammo_54r_lps",1,4,10],["mag_ks30",1,1,1],["gold_chain",1,1,1],["painkiller",1,1,1]] },
     "body_cleaner":{ "name": "청소부 시체", "size": [5, 4], "search": "medium", "rolls": [1, 2], "entries": [["medkit",2,1,1],["tourniquet",2,1,1],["ammo_762_bp",2,15,30],["ammo_54r_ap",1,5,15],["lab_drive",1,1,1],["antirad",1,1,1]] },
     "body_monster":{ "name": "변이체 사체", "size": [3, 2], "search": "large",  "rolls": [1, 1], "entries": [["mutant_tissue",1,1,1]] }

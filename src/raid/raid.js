@@ -4,7 +4,7 @@ import { BAL, MAPS, ITEMS, ENEMIES, LOOT, AMMO } from '../core/data.js';
 import { allBoxes, CONTAINER_SIZES } from './mapgeom.js';
 import { CollisionWorld } from './collision.js';
 import { Terrain } from './terrain.js';
-import { NavGrid } from './navgrid.js';
+import { MultiNav } from './multinav.js';
 import { buildWorld } from './world.js';
 import { Player } from './player.js';
 import { WeaponHandler } from './weapons.js';
@@ -17,6 +17,7 @@ import { rollLoot } from '../sim/loot.js';
 import { rollLayout } from '../sim/layout.js';
 import { makeGrid, autoInsert, carryGrids, consumeItem, countItem, newLoadout } from '../sim/inventory.js';
 import { notifyQuests, activeVisitSpots } from '../sim/quests.js';
+import { saveProfile } from '../core/profile.js';
 import { setListener, playHit, playUI, playStep, startLoop, loopGainFor, updateGeiger, playWhiz } from '../core/audio.js';
 import { rand, chance, pickWeighted } from '../core/rng.js';
 
@@ -26,21 +27,30 @@ const BALL = BAL.ballistics;
 const SOUND_SPEED = BAL.ballistics.speedOfSound;
 
 export class Raid {
-  /** opts.scav = 두 번째 캐릭터로 출격(opts.loadout 은 그 캐릭터의 장비) */
-  constructor(app, profile, { mapId = 'riverside', scav = false, loadout = null } = {}) {
+  /**
+   * opts.scav = 두 번째 캐릭터로 출격(opts.loadout 은 그 캐릭터의 장비)
+   * opts.carry = 트랜짓으로 넘어온 연속 레이드: { body, dose, timeLeft, kills, events, moves, arrive, elapsed }
+   */
+  constructor(app, profile, { mapId = 'riverside', scav = false, loadout = null, carry = null } = {}) {
     this.app = app; this.profile = profile; this.settings = app.settings;
     this.hud = app.hud; this.ui = app.ui;
-    // 매판 배치가 달라진다: 적 분대는 구역별 후보 자리 중 일부, 상자는 묶음별 일부·희귀 상자는 확률
+    this.mapId = mapId; this.carry = carry;
+    // 매판 배치가 달라진다: 적 분대는 구역별 후보 자리 중 일부, 상자는 묶음별 일부·희귀 상자는 확률, 여러 층 건물의 열린 호실
     this.map = rollLayout(MAPS[mapId]);
     this.scav = scav;
     this.loadout = loadout || profile.loadout;
     // 두 번째 캐릭터는 레이드가 시작되고 10분쯤 지나서 들어간다
     this.joinedAt = scav ? BAL.scav.joinSeconds : 0;
-    this.time = 0; this.timeLeft = BAL.raid.seconds - this.joinedAt;
+    this.time = 0; this.timeLeft = carry ? carry.timeLeft : BAL.raid.seconds - this.joinedAt;
+    this.moves = carry?.moves || 0; this.elapsedBefore = carry?.elapsed || 0;
+    // 배수 터널: 강변 쪽은 다리 제어실 수문 밸브로 연다. 트랜짓으로 넘어왔으면 이미 열려 있다
+    this.sluiceOpen = !!carry; this.sluiceClosed = false; this.sluiceWarned = false;
+    this.sendGrid = makeGrid(...BAL.transit.sendBox); this.sentCount = 0;
+    this.openGates = new Set();
     this.hostileSquads = new Set(); // 두 번째 캐릭터가 건드린 밴딧 분대
     this.spotT = {}; this.spotsDone = new Set();
     this.power = false; this.bridge = 'up'; this.bridgeT = 0;
-    this.ended = false; this.kills = 0; this.events = [];
+    this.ended = false; this.kills = carry?.kills || 0; this.events = carry ? [...carry.events] : [];
     this.bullets = []; // 날아가는 탄(투사체)
     this.startValue = 0;
 
@@ -51,10 +61,11 @@ export class Raid {
 
     this.terrain = new Terrain(this.map);
     this.boxes = allBoxes(this.map, this.terrain);
+    if (this.sluiceOpen) for (const b of this.boxes) if (b.gate === 'sluice_gate') b.disabled = true;
     this.col = new CollisionWorld(this.boxes, this.map.bounds, this.terrain);
-    this.nav = new NavGrid(this.map.bounds, 1, this.terrain);
-    this.nav.build(this.boxes);
-    for (const z of this.map.radZones) this.nav.addCostCircle(z.pos[0], z.pos[1], z.radius, z.rate * 2);
+    // 길찾기: 땅 격자 + 건물 층마다 작은 격자(계단으로 이어짐)
+    this.nav = new MultiNav(this.map, this.terrain);
+    this.rebuildNav();
     this.world = buildWorld(this.scene, this.map, this.boxes, this.terrain);
 
     // 손전등
@@ -65,14 +76,15 @@ export class Raid {
     // 상자(루트는 처음 열 때가 아니라 시작할 때 굴린다)
     this.lootables = this.map.containers.map((c, i) => {
       const [w, h, d, y] = CONTAINER_SIZES[c.type] || [1, 1, 1, 0];
-      return { kind: 'container', type: c.type, name: LOOT[c.type].name, pos: [c.pos[0], y + h / 2, c.pos[2]], grid: rollLoot(c.type), searched: false, search: LOOT[c.type].search, mesh: this.world.containerMeshes[i] };
+      return { kind: 'container', type: c.type, name: LOOT[c.type].name, pos: [c.pos[0], (c.pos[1] || 0) + y + h / 2, c.pos[2]], grid: rollLoot(c.type, c.bonusRolls || 0), searched: false, search: LOOT[c.type].search, mesh: this.world.containerMeshes[i] };
     });
     this.groundPiles = [];
     if (scav) this.lootEarlier();
 
-    const spawn = this.map.playerSpawns[Math.floor(Math.random() * this.map.playerSpawns.length)];
-    // 두 번째 캐릭터는 본 캐릭터와 체력·피폭을 따로 쓴다(매번 멀쩡한 몸으로 시작)
-    this.player = new Player(this, spawn, scav ? { health: null, dose: 0 } : profile);
+    const arrive = carry && this.map.transitArrivals?.[carry.arrive];
+    const spawn = arrive || this.map.playerSpawns[Math.floor(Math.random() * this.map.playerSpawns.length)];
+    // 두 번째 캐릭터는 본 캐릭터와 체력·피폭을 따로 쓴다(매번 멀쩡한 몸으로 시작). 트랜짓은 몸을 그대로 가져온다(출혈·골절 포함)
+    this.player = new Player(this, spawn, scav ? { health: null, dose: 0 } : carry ? { body: carry.body, dose: carry.dose } : profile);
     this.effects = new Effects(this);
     this.weapons = new WeaponHandler(this);
     this.enemies = this.map.enemies.map((s, i) => new Enemy(this, s, i));
@@ -95,6 +107,14 @@ export class Raid {
     this.focus = null;
     this.hud.startRaid(this);
     if (scav) this.hud.bigNote(`두 번째 캐릭터 — 레이드가 시작되고 ${Math.round(this.joinedAt / 60)}분이 지났다`);
+    if (carry) this.hud.bigNote(`${this.map.name} — 침수 터널을 빠져나왔다. 남은 시간 ${Math.floor(this.timeLeft / 60)}분`);
+    // 넘어온 터널에서 물 흐르는 소리
+    this.transitLoops = this.interactables.filter((i) => i.kind === 'transit').map((t) => ({ t, loop: this.sluiceOpen ? startLoop('water', [t.pos[0], t.pos[1] + 1, t.pos[2]]) : null }));
+  }
+  /** 길찾기 격자를 다시 만든다(문이 열리거나 다리가 내려왔을 때) */
+  rebuildNav() {
+    this.nav.build(this.boxes);
+    for (const z of this.map.radZones) this.nav.addCostCircle(z.pos[0], z.pos[1], z.radius, z.rate * 2);
   }
 
   /** 늦게 들어가면 다른 누군가가 이미 상자 몇 개를 털어 갔다 */
@@ -135,7 +155,13 @@ export class Raid {
   }
 
   // ---------- 질의 ----------
-  inDark(x, z) { return this.map.darkZones.some((d) => x > d.min[0] && x < d.max[0] && z > d.min[1] && z < d.max[1]); }
+  inDark(x, z, y = 0) { return this.map.darkZones.some((d) => x > d.min[0] && x < d.max[0] && z > d.min[1] && z < d.max[1] && (d.maxY == null || y < d.maxY)); }
+  /** 이 점이 지붕 있는 곳 안인가(1층 건물 또는 여러 층 건물) */
+  insideAt(x, y, z) {
+    const m = this.map;
+    if ((m.buildings || []).some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y < b.h)) return true;
+    return (m.footprints || []).some((f) => x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1 && y < f.h - 0.5);
+  }
   radRateAt(x, z) {
     let r = 0;
     for (const zn of this.map.radZones) { const d = Math.hypot(x - zn.pos[0], z - zn.pos[1]); if (d < zn.radius) r += zn.rate * (1 - d / zn.radius) ** 0.7; }
@@ -148,7 +174,8 @@ export class Raid {
     for (const e of this.enemies) {
       if (e.dead || e === source) continue;
       if (source === 'player' && kind !== 'gunshot' && this.ignoresPlayer(e)) continue; // 같은 밴딧 차림의 발소리는 신경 안 쓴다
-      const d = Math.hypot(e.pos[0] - pos[0], e.pos[2] - pos[2]);
+      // 층이 다르면 바닥판에 막혀 덜 들린다(높이 차는 2.5배로 친다)
+      const d = Math.hypot(e.pos[0] - pos[0], e.pos[2] - pos[2], ((e.pos[1] || 0) - (pos[1] || 0)) * 2.5);
       if (kind === 'ally' && source && source.factionId) {
         if (e.factionId === source.factionId && d < radius && source.lastKnown) e.hear(source.lastKnown, 'ally', radius);
         else if (d < radius) e.hear(pos, 'gunshot', radius);
@@ -161,7 +188,7 @@ export class Raid {
     }
   }
   enemyStep(e, loud = 1) {
-    const inB = this.map.buildings.some((b) => e.pos[0] > b.x0 && e.pos[0] < b.x1 && e.pos[2] > b.z0 && e.pos[2] < b.z1);
+    const inB = this.insideAt(e.pos[0], e.pos[1], e.pos[2]);
     playStep(inB ? 'concrete' : 'dirt', [e.pos[0], e.pos[1] + 0.1, e.pos[2]], (e.speedNow > 4 ? 1.3 : 0.9) * loud);
   }
 
@@ -400,12 +427,18 @@ export class Raid {
     const out = [];
     for (const l of this.lootables) out.push({ pos: l.pos, ref: l, label: l.searched ? `${l.name} 열기` : `${l.name} 뒤지기` });
     for (const g of this.groundPiles) if (g.grid.items.length) out.push({ pos: g.pos, ref: g, label: '바닥에 떨어진 물건' });
-    for (const e of this.enemies) if (e.dead && e.lootGrid) out.push({ pos: [e.pos[0], 0.3, e.pos[2]], ref: e, label: `${e.f.name} 시체 뒤지기`, body: true });
-    for (const m of this.monsters) if (m.dead && m.lootGrid) out.push({ pos: [m.pos[0], 0.4, m.pos[2]], ref: m, label: '변이체 사체 뒤지기', body: true });
+    for (const e of this.enemies) if (e.dead && e.lootGrid) out.push({ pos: [e.pos[0], e.pos[1] + 0.3, e.pos[2]], ref: e, label: `${e.f.name} 시체 뒤지기`, body: true });
+    for (const m of this.monsters) if (m.dead && m.lootGrid) out.push({ pos: [m.pos[0], m.pos[1] + 0.4, m.pos[2]], ref: m, label: '변이체 사체 뒤지기', body: true });
     for (const it of this.interactables) {
       const p = [it.pos[0], it.pos[1] + it.size[1] * 0.6, it.pos[2]];
       if (it.kind === 'generator') out.push({ pos: p, ref: it, label: this.power ? '발전기 (가동 중)' : '발전기 가동 (연료통 필요, 10초)' });
       if (it.kind === 'bridge_console') out.push({ pos: p, ref: it, label: this.bridge !== 'up' ? '다리 제어 콘솔 (작동 중)' : this.power ? '아치교 내리기' : '다리 제어 콘솔 (전기 없음)' });
+      if (it.kind === 'substation') out.push({ pos: p, ref: it, label: this.power ? '변전소 배전반 (전기 들어옴)' : '배전반에 발전소 대형 퓨즈 꽂기 (8초)' });
+      if (it.kind === 'lift') { const to = this.liftTarget(it); out.push({ pos: p, ref: it, label: !this.power ? '엘리베이터 (전기 없음)' : to ? `엘리베이터 타기 → ${to.level + 1}층` : '엘리베이터' }); }
+      if (it.kind === 'gate' && !this.openGates.has(it.id)) out.push({ pos: p, ref: it, label: '철문 열기' });
+      if (it.kind === 'sluice') out.push({ pos: p, ref: it, label: this.sluiceClosed ? '수문 밸브 (수문이 닫혔다)' : this.sluiceOpen ? '수문 밸브 (열림)' : `수문 밸브 돌리기 (${BAL.transit.valveSeconds}초, 큰 소리)` });
+      if (it.kind === 'transit') { const why = this.transitBlocked(it); out.push({ pos: p, ref: it, label: why ? `${it.name} — ${why}` : `${it.name}로 들어가기 → ${MAPS[it.to].name}` }); }
+      if (it.kind === 'send_box') out.push({ pos: p, ref: it, label: `전송칸 열기 (넣은 물건은 바로 은신처로)` });
     }
     return out;
   }
@@ -447,24 +480,130 @@ export class Raid {
       if (this.bridge !== 'up') return this.hud.note('다리가 이미 움직였다');
       if (!this.power) { playUI('click'); return this.hud.note('콘솔에 전기가 들어오지 않는다. 본관 발전기를 돌려야 한다'); }
       p.startAction({ name: '레버 당기기', dur: r.holdSeconds, moveMul: 0, anchor: [...p.pos], onDone: () => this.startBridge() });
+      return;
     }
+    if (r.kind === 'substation') {
+      if (this.power) return this.hud.note('변전소에는 이미 전기가 들어와 있다');
+      if (!countItem(carryGrids(this.loadout), r.needs)) { playUI('click'); return this.hud.note('배전반 퓨즈 자리가 비어 있다. 강변 발전소 발전기실의 대형 퓨즈가 맞을 것 같다'); }
+      playUI('clank', r.pos);
+      p.startAction({ name: '대형 퓨즈 꽂는 중', dur: r.holdSeconds, moveMul: 0, anchor: [...p.pos], onDone: () => { if (consumeItem(carryGrids(this.loadout), r.needs, 1)) this.startPower(r); } });
+      return;
+    }
+    if (r.kind === 'lift') {
+      if (!this.power) { playUI('click'); return this.hud.note('엘리베이터 버튼이 눌리지 않는다. 전기가 없다'); }
+      const to = this.liftTarget(r); if (!to) return;
+      playUI('clank', r.pos);
+      const lp = this.loops.lift = startLoop('lift', [r.pos[0], r.pos[1] + 1, r.pos[2]]); lp.setGain(0.4);
+      p.startAction({ name: '엘리베이터가 움직이는 중', dur: 2 + Math.abs(to.level - r.level) * 0.6, moveMul: 0, anchor: [...p.pos], onDone: () => {
+        lp.stop(); this.loops.lift = null;
+        const st = to.stand || [to.pos[0], to.pos[2]];
+        p.pos[0] = st[0]; p.pos[1] = to.pos[1] + 0.05; p.pos[2] = st[1]; p.vel[0] = p.vel[1] = p.vel[2] = 0;
+        playUI('beep'); this.hud.note(`${to.level + 1}층`);
+        this.emitSound(p.pos, 25, 'machine', null);
+      } });
+      return;
+    }
+    if (r.kind === 'gate') {
+      if (this.openGates.has(r.id)) return;
+      if (r.inside && Math.hypot(p.pos[0] - r.inside[0], p.pos[2] - r.inside[1]) > (r.insideR || 1.5)) { playUI('click'); return this.hud.note('반대편에서 빗장이 걸려 있다'); }
+      p.startAction({ name: '빗장 푸는 중', dur: 2.5, moveMul: 0, anchor: [...p.pos], onDone: () => this.openGate(r) });
+      return;
+    }
+    if (r.kind === 'sluice') {
+      if (this.sluiceClosed) return this.hud.note('수문은 이미 닫혔다. 밸브가 꿈쩍도 하지 않는다');
+      if (this.sluiceOpen) return this.hud.note('수문은 열려 있다');
+      playUI('clank', r.pos);
+      p.startAction({ name: '수문 밸브 돌리는 중', dur: BAL.transit.valveSeconds, moveMul: 0, anchor: [...p.pos], onDone: () => this.openSluice(r) });
+      return;
+    }
+    if (r.kind === 'transit') {
+      const why = this.transitBlocked(r);
+      if (why) { playUI('click'); return this.hud.note(why); }
+      p.startAction({ name: '침수 터널로 들어가는 중', dur: BAL.transit.holdSeconds, moveMul: 0, anchor: [...p.pos], onDone: () => this.doTransit(r) });
+      return;
+    }
+    if (r.kind === 'send_box') {
+      playUI('rustle');
+      this.ui.openInventory({ name: `전송칸 (닫으면 은신처로 보낸다)`, grid: this.sendGrid });
+    }
+  }
+  /** 같은 건물의 다른 엘리베이터 정류 층 */
+  liftTarget(it) {
+    return this.interactables.find((o) => o.kind === 'lift' && o.building === it.building && o.id !== it.id) || null;
+  }
+  openGate(r) {
+    this.openGates.add(r.id);
+    for (const b of this.boxes) if (b.gate === r.id) b.disabled = true;
+    const m = this.world.interactMeshes[r.id]; if (m) m.visible = false;
+    playUI('clank', r.pos); this.emitSound(r.pos, 30, 'machine', null);
+    this.rebuildNav();
+    this.hud.note('철문이 열렸다');
+  }
+  openSluice(r) {
+    this.sluiceOpen = true;
+    for (const b of this.boxes) if (b.gate === 'sluice_gate') b.disabled = true;
+    const m = this.world.interactMeshes.sluice_gate; if (m) m.visible = false;
+    playUI('clank', r.pos); this.effects.shake(0.3);
+    // 수문이 올라가는 큰 소리: 강 건너 청소부까지 들린다
+    this.emitSound(r.pos, BAL.transit.valveSound, 'gunshot', null);
+    for (const x of this.transitLoops) if (!x.loop) x.loop = startLoop('water', [x.t.pos[0], x.t.pos[1] + 1, x.t.pos[2]]);
+    this.hud.bigNote('수문이 열렸다 — 배수 터널로 물이 빠진다. 소리가 멀리 퍼졌다');
+    this.events.push('sluice_open');
+  }
+  /** 트랜짓을 막는 이유(없으면 null) */
+  transitBlocked(it) {
+    const T = BAL.transit;
+    if (this.scav) return '두 번째 캐릭터는 다른 맵으로 넘어갈 수 없다';
+    if (this.moves >= T.maxMoves) return '이번 레이드에서는 더 넘어갈 수 없다 (왕복 한 번)';
+    if (this.sluiceClosed || this.time + this.joinedAt >= T.closeAt) return '수문이 닫혀 터널이 물에 잠겼다';
+    if (it.gate && !this.sluiceOpen) return '철문이 내려와 있다. 다리 제어실 수문 밸브를 열어야 한다';
+    if (!it.gate && !this.carry) return '터널 저편이 물에 잠겨 있다';
+    return null;
+  }
+  /** 전송칸에 넣은 물건을 은신처 창고로 보낸다(보낸 순간 확보) */
+  flushSendBox() {
+    const g = this.sendGrid; if (!g.items.length) return;
+    const stash = this.profile.stash;
+    const keep = [];
+    let sent = 0;
+    for (const inst of [...g.items]) { const copy = { ...inst }; if (autoInsert([stash], copy)) sent++; else keep.push(inst); }
+    g.items = keep;
+    if (sent) { this.sentCount += sent; saveProfile(this.profile); playUI('zip'); this.hud.note(`전송칸: ${sent}개를 은신처로 보냈다`); }
+    if (keep.length) this.hud.note(`창고에 자리가 없어 ${keep.length}개는 전송칸에 남았다`);
+  }
+  doTransit(it) {
+    const T = BAL.transit, p = this.player;
+    if (this.transitBlocked(it)) return;
+    this.flushSendBox();
+    const w = p.weight();
+    const k = Math.max(0, Math.min(1, (w - T.tunnelWeight[0]) / (T.tunnelWeight[1] - T.tunnelWeight[0])));
+    const secs = T.tunnelSeconds[0] + (T.tunnelSeconds[1] - T.tunnelSeconds[0]) * k;
+    const mask = this.loadout.equip.mask, masked = !!(mask && mask.filter > 0);
+    const dose = p.dose + (masked ? 0 : T.tunnelDose);
+    const timeLeft = Math.min(T.timeCap, this.timeLeft - secs + T.timeAdd);
+    if (this.timeLeft - secs <= 0) { this.endRaid('mia', '침수 터널 안에서 시간이 다 됐다'); return; }
+    this.endRaid('transit', it.name, { to: it.to, arrive: it.arrive, tunnelSeconds: secs, masked, carry: { body: p.body, dose, timeLeft, kills: this.kills, events: this.events, moves: this.moves + 1, arrive: it.arrive, elapsed: this.elapsedBefore + this.time + secs, sent: (this.carry?.sent || 0) + this.sentCount } });
   }
   startGenerator() {
     const g = carryGrids(this.loadout, { includeSecure: true });
     if (!consumeItem(g, 'fuel_can', 1)) return;
-    this.power = true;
+    this.startPower(this.interactables.find((i) => i.kind === 'generator'));
+  }
+  /** 전기가 들어온다: 발전기(강변) 또는 변전소(위성도시) */
+  startPower(src) {
+    this.power = true; this.powerSource = src;
     this.effects.shake(0.5);
-    playUI('clank', this.map.interactables[0].pos);
-    const gen = this.interactables.find((i) => i.kind === 'generator');
-    this.loops.generator = startLoop('generator', [gen.pos[0], 1, gen.pos[2]]);
-    this.world.generatorLamp.material.emissive.set('#40ff40');
+    playUI('clank', src.pos);
+    this.loops.generator = startLoop('generator', [src.pos[0], src.pos[1] + 1, src.pos[2]]);
+    this.world.powerLamp?.material.emissive.set('#40ff40');
     this.world.setPower(true);
     for (const x of this.extractLoops) if (x.s.needsPower && !x.loop) x.loop = startLoop(x.s.kind, x.s.pos);
     // 조명이 차례로 들어온다
     this.world.lights.forEach((l, i) => { l.delay = 0.6 + i * 0.35; });
-    this.hud.bigNote('발전기 가동 — 발전소에 전기가 들어왔다');
-    this.events.push('generator_on');
-    this.questNotes(this.questNotify('event', 'generator_on'));
+    const ev = src.kind === 'generator' ? 'generator_on' : 'substation_on';
+    this.hud.bigNote(src.kind === 'generator' ? '발전기 가동 — 발전소에 전기가 들어왔다' : '변전소에 전기가 들어왔다 — 중앙 타워 엘리베이터가 움직인다');
+    this.events.push(ev);
+    this.questNotes(this.questNotify('event', ev));
     this.ui.refresh();
   }
   startBridge() {
@@ -507,6 +646,8 @@ export class Raid {
     this.updateMapState(dt);
     this.updateExtract(dt);
     this.updateQuestSpots(dt);
+    // 전송칸: 인벤토리를 닫는 순간 넣어 둔 물건을 보낸다
+    if (!this.ui.inventoryOpen && this.sendGrid.items.length) this.flushSendBox();
     if (this.timeLeft <= 0) this.endRaid('mia', '시간 초과');
 
     // 카메라
@@ -522,7 +663,7 @@ export class Raid {
     setListener(eye, f);
     this.world.update(dt, p.pos);
     // 어둠: 배수로·냉각탑 안은 빛이 거의 없다
-    const dark = this.inDark(p.pos[0], p.pos[2]), inside = p.indoors();
+    const dark = this.inDark(p.pos[0], p.pos[2], p.pos[1]), inside = p.indoors();
     const targetK = dark ? 0.08 : inside ? 0.55 : 1;
     this.ambientK += (targetK - this.ambientK) * Math.min(1, dt * 2);
     this.world.hemi.intensity = 1.6 * this.ambientK + (this.power && inside && !dark ? 0.25 : 0);
@@ -539,9 +680,10 @@ export class Raid {
     }
     if (this.power) {
       this.genSoundT -= dt;
-      if (this.genSoundT <= 0) { const g = this.interactables.find((i) => i.kind === 'generator'); this.emitSound(g.pos, BAL.sounds.generator, 'machine', null); this.genSoundT = 5; }
+      if (this.genSoundT <= 0) { this.emitSound(this.powerSource.pos, this.powerSource.kind === 'generator' ? BAL.sounds.generator : BAL.sounds.substation, 'machine', null); this.genSoundT = 5; }
       const g = this.loops.generator; if (g) g.setGain(loopGainFor(g.pos ?? [0, 0, 0], 80) * 0.5);
     }
+    this.updateSluice();
     if (this.bridge === 'lowering') {
       this.bridgeT += dt;
       const dur = this.map.bridge.lowerSeconds;
@@ -554,8 +696,7 @@ export class Raid {
       if (this.bridgeT >= dur) {
         this.bridge = 'down';
         for (const b of this.boxes) if (b.tag === 'bridge_gate') b.disabled = true;
-        this.nav.build(this.boxes);
-        for (const z of this.map.radZones) this.nav.addCostCircle(z.pos[0], z.pos[1], z.radius, z.rate * 2);
+        this.rebuildNav();
         this.loops.alarm.stop(); this.loops.machinery.stop();
         playUI('clank', c); this.effects.shake(0.4);
         this.hud.bigNote('아치교가 내려왔다 — 강 건너로 갈 수 있다');
@@ -564,10 +705,32 @@ export class Raid {
       }
     }
   }
+  /** 수문: 레이드 22분에 닫힌다(그 전에 경보로 알린다). 물소리 크기 */
+  updateSluice() {
+    for (const x of this.transitLoops) x.loop?.setGain(loopGainFor(x.loop.pos, 40) * 0.5);
+    if (!this.transitLoops.length || this.sluiceClosed) return;
+    const T = BAL.transit, t = this.time + this.joinedAt;
+    const at = this.transitLoops[0].t.pos;
+    if (!this.sluiceWarned && t >= T.closeAt - T.warnBefore) {
+      this.sluiceWarned = true;
+      playUI('horn', at);
+      if (this.sluiceOpen || this.carry) this.hud.note('배수 터널 쪽에서 경적이 울린다 — 수문이 곧 닫힌다', 6);
+    }
+    if (t >= T.closeAt) {
+      this.sluiceClosed = true;
+      playUI('clank', at); playUI('horn', at);
+      for (const x of this.transitLoops) { x.loop?.stop(); x.loop = null; }
+      if (this.sluiceOpen || this.carry) this.hud.bigNote('배수 터널 수문이 닫혔다');
+    }
+  }
   updateExtract(dt) {
     const p = this.player.pos;
     let inZone = null;
-    for (const e of this.map.extracts) if (Math.hypot(p[0] - e.pos[0], p[2] - e.pos[1]) < e.radius) inZone = e;
+    for (const e of this.map.extracts) {
+      // 옥상 같은 높은 탈출구는 그 높이에 있어야 한다. 땅 탈출구는 땅에서만
+      if (e.y != null ? Math.abs(p[1] - e.y) > 2.5 : p[1] > 3) continue;
+      if (Math.hypot(p[0] - e.pos[0], p[2] - e.pos[1]) < e.radius) inZone = e;
+    }
     if (!inZone) { this.extractT = 0; this.extractId = null; this.hud.extract(null); return; }
     if (inZone.requires === 'power' && !this.power) { this.hud.extract({ name: inZone.name, blocked: '전기가 들어와야 엘리베이터가 움직인다' }); this.extractT = 0; return; }
     if (this.extractId !== inZone.id) { this.extractId = inZone.id; this.extractT = 0; playUI('beep'); }
@@ -578,14 +741,17 @@ export class Raid {
     if (left <= 0) this.endRaid('extracted', inZone.name);
   }
 
-  endRaid(result, detail) {
+  endRaid(result, detail, extra = {}) {
     if (this.ended) return;
     this.ended = true;
     for (const l of Object.values(this.loops)) l?.stop?.();
     for (const x of this.extractLoops) x.loop?.stop();
+    for (const x of this.transitLoops || []) x.loop?.stop();
+    this.loops.lift?.stop?.();
+    if (result !== 'dead') this.flushSendBox();
     const p = this.player;
     this.weapons.stopLoading?.(false);
-    this.app.onRaidEnd({ scav: this.scav, result, detail, kills: this.kills, time: this.time, dose: p.dose, body: p.body, events: this.events });
+    this.app.onRaidEnd({ scav: this.scav, result, detail, kills: this.kills, time: this.elapsedBefore + this.time, dose: p.dose, body: p.body, events: this.events, mapId: this.mapId, moves: this.moves, ...extra });
   }
   dispose() {
     this.scene.traverse((o) => { o.geometry?.dispose?.(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.map?.dispose?.(); m.dispose?.(); }); });

@@ -14,11 +14,12 @@ export const CONTAINER_SIZES = {
   rad_cache: [1.6, 1.0, 1.0, 0],
   lab_crate: [1.8, 1.0, 1.0, 0],
   cleaner_cache: [2.0, 1.2, 1.0, 0],
+  fuse_box: [0.7, 0.8, 0.3, 0.9],
 };
 
 const T = 0.4; // 벽 두께
 
-function wallSegment(out, ax, az, bx, bz, h, doors, mat, tag) {
+function wallSegment(out, ax, az, bx, bz, h, doors, mat, tag, color) {
   // 축에 평행한 벽 선분. doors: [{at: 시작점에서 문 중심까지 거리, w, h}]
   const horizontal = Math.abs(bz - az) < 1e-6;
   const len = horizontal ? Math.abs(bx - ax) : Math.abs(bz - az);
@@ -28,8 +29,8 @@ function wallSegment(out, ax, az, bx, bz, h, doors, mat, tag) {
   let cur = 0;
   const push = (u0, u1, y0, y1) => {
     if (u1 - u0 < 0.01 || y1 - y0 < 0.01) return;
-    if (horizontal) out.push({ min: [s0 + u0, y0, fixed - T / 2], max: [s0 + u1, y1, fixed + T / 2], mat, tag });
-    else out.push({ min: [fixed - T / 2, y0, s0 + u0], max: [fixed + T / 2, y1, s0 + u1], mat, tag });
+    if (horizontal) out.push({ min: [s0 + u0, y0, fixed - T / 2], max: [s0 + u1, y1, fixed + T / 2], mat, tag, ...(color ? { color } : {}) });
+    else out.push({ min: [fixed - T / 2, y0, s0 + u0], max: [fixed + T / 2, y1, s0 + u1], mat, tag, ...(color ? { color } : {}) });
   };
   for (const [g0, g1, gh] of gaps) {
     push(cur, g0, 0, h);
@@ -47,10 +48,10 @@ export function buildingBoxes(b) {
   };
   for (const [side, seg] of Object.entries(sides)) {
     const doors = b.doors.filter((d) => d.side === side);
-    wallSegment(out, ...seg, b.h, doors, b.mat, b.id);
+    wallSegment(out, ...seg, b.h, doors, b.mat, b.id, b.color);
   }
   for (const w of b.walls || []) wallSegment(out, w.x0, w.z0, w.x1, w.z1, w.h ?? Math.min(b.h, 3.6), w.doors, 'plaster', b.id);
-  out.push({ min: [b.x0 - 0.3, b.h, b.z0 - 0.3], max: [b.x1 + 0.3, b.h + 0.35, b.z1 + 0.3], mat: b.mat, tag: b.id, roof: true });
+  out.push({ min: [b.x0 - 0.3, b.h, b.z0 - 0.3], max: [b.x1 + 0.3, b.h + 0.35, b.z1 + 0.3], mat: b.mat, tag: b.id, roof: true, ...(b.color ? { color: b.roofColor || '#6f6c64' } : {}) });
   return out;
 }
 
@@ -169,13 +170,14 @@ export function truckRect(m) {
   return [Math.min(fx, bx) - Math.abs(dz) * hw, Math.min(fz, bz) - Math.abs(dx) * hw, Math.max(fx, bx) + Math.abs(dz) * hw, Math.max(fz, bz) + Math.abs(dx) * hw];
 }
 
-/** 터널 입구 문틀(남쪽 담장에 붙은 콘크리트 포털). [x0, x1, z0, z1, y0, y1] 목록 */
+/** 터널 입구 문틀(남쪽 또는 북쪽(side 'n') 담장에 붙은 콘크리트 포털). [x0, x1, z0, z1, y0, y1] 목록 */
 export function tunnelPortal(m) {
   const [x, z] = m.mouth, hw = m.width / 2, H = m.height + 2, d = 2.4, side = 6;
+  const [z0, z1] = m.side === 'n' ? [z, z + d] : [z - d, z];
   return [
-    [x - hw - side, x - hw, z - d, z, 0, H],
-    [x + hw, x + hw + side, z - d, z, 0, H],
-    [x - hw, x + hw, z - d, z, m.height, H],
+    [x - hw - side, x - hw, z0, z1, 0, H],
+    [x + hw, x + hw + side, z0, z1, 0, H],
+    [x - hw, x + hw, z0, z1, m.height, H],
   ];
 }
 

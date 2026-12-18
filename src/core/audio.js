@@ -177,6 +177,16 @@ export function playUI(name, pos = null) {
     case 'claw': noise(t, 0.2, dest, { type: 'bandpass', freq: 1800, q: 1.5, gain: 0.7 }); tone(t, 0.3, dest, { type: 'sawtooth', freq: 110, freqEnd: 60, gain: 0.3 }); break;
     case 'bark': noise(t, 0.3, dest, { type: 'bandpass', freq: 600, q: 2, gain: 0.25 * Math.max(0.15, distGain(distOf(pos), 70)), attack: 0.03, decay: 0.28 }); break;
     case 'grenadePin': tone(t, 0.05, dest, { type: 'square', freq: 2600, gain: 0.08 }); break;
+    case 'chant': { // 광신도 찬송: 낮게 웅얼대는 여러 목소리(모음 소리)
+      const g = Math.max(0.05, distGain(distOf(pos), 60));
+      for (let i = 0; i < 3; i++) {
+        const f0 = [110, 131, 147][i] * (0.98 + Math.random() * 0.04);
+        tone(t + i * 0.12, 2.6, dest, { type: 'sawtooth', freq: f0, freqEnd: f0 * 0.94, gain: 0.05 * g, attack: 0.4 });
+      }
+      noise(t, 2.6, dest, { type: 'bandpass', freq: 700, q: 6, gain: 0.08 * g, attack: 0.5, decay: 2 });
+      break;
+    }
+    case 'horn': { const g = Math.max(0.15, distGain(distOf(pos), 400)); tone(t, 2.2, dest, { type: 'sawtooth', freq: 220, freqEnd: 210, gain: 0.25 * g, attack: 0.15 }); tone(t, 2.2, dest, { type: 'square', freq: 277, freqEnd: 270, gain: 0.08 * g, attack: 0.15 }); break; }
     case 'bounce': noise(t, 0.05, dest, { type: 'bandpass', freq: 1200, gain: 0.3 * distGain(distOf(pos), 40) }); break;
     default: break;
   }
@@ -238,6 +248,19 @@ export function startLoop(kind, pos) {
       const o = ctx.createOscillator(); o.type = ty; o.frequency.value = fq;
       const og = ctx.createGain(); og.gain.value = a; o.connect(og); og.connect(g); o.start(); nodes.push(o);
     }
+  } else if (kind === 'water') {
+    // 배수 터널로 흐르는 물: 낮게 쏴 하는 소리 + 가끔 꿀렁
+    const n = ctx.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.31; const lg = ctx.createGain(); lg.gain.value = 300; lfo.connect(lg); lg.connect(f.frequency); lfo.start();
+    n.connect(f); f.connect(g); n.start(); nodes.push(n, lfo);
+  } else if (kind === 'radio') {
+    // 옥상 무전기: 지직거리는 잡음
+    const n = ctx.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1800; f.Q.value = 1.2;
+    const am = ctx.createGain(); am.gain.value = 0.3;
+    const lfo = ctx.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 0.7; const lg = ctx.createGain(); lg.gain.value = 0.25; lfo.connect(lg); lg.connect(am.gain); lfo.start();
+    n.connect(f); f.connect(am); am.connect(g); n.start(); nodes.push(n, lfo);
   } else if (kind === 'wind') {
     const n = ctx.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
     const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;

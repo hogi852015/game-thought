@@ -1,7 +1,8 @@
 {
- "_doc": "강변 화력발전소 맵. 좌표: x=동쪽, z=남쪽, y=위 (미터). 건물은 외벽+문 틈으로 자동 생성. requires 는 맵 상태 조건(power, bridge). extracts[].marker = 탈출구를 알려 주는 사물(트럭·터널·엘리베이터·보트), opening = 외곽 담장에 내는 틈 [변, 시작, 끝](보이지 않는 벽만 남아 바깥 길이 보인다). enemyGroups = 분대마다 후보 자리(spots) 중 count 범위만큼 매판 뽑아 배치(sites 가 있으면 먼저 장소 하나를 고르고 그 안에서 뽑음, chance = 그 분대가 나올 확률). squad = 같은 분대 번호(두 번째 캐릭터가 밴딧 하나를 쏘면 그 분대 전체가 적대). containers[].chance = 그 상자가 나올 확률(희귀 상자), containers[].group = lootGroups 의 묶음(후보 중 pick 범위만큼만 나옴). questSpots = 퀘스트 장소 목표(반경 안에 seconds초 머무르면 달성)",
+ "_doc": "강변 화력발전소 맵. 좌표: x=동쪽, z=남쪽, y=위 (미터). 건물은 외벽+문 틈으로 자동 생성. requires 는 맵 상태 조건(power, bridge). extracts[].marker = 탈출구를 알려 주는 사물(트럭·터널·엘리베이터·보트), opening = 외곽 담장에 내는 틈 [변, 시작, 끝](보이지 않는 벽만 남아 바깥 길이 보인다). enemyGroups = 분대마다 후보 자리(spots) 중 count 범위만큼 매판 뽑아 배치(sites 가 있으면 먼저 장소 하나를 고르고 그 안에서 뽑음, chance = 그 분대가 나올 확률). squad = 같은 분대 번호(두 번째 캐릭터가 밴딧 하나를 쏘면 그 분대 전체가 적대). containers[].chance = 그 상자가 나올 확률(희귀 상자), containers[].group = lootGroups 의 묶음(후보 중 pick 범위만큼만 나옴). questSpots = 퀘스트 장소 목표(반경 안에 seconds초 머무르면 달성). transitArrivals = 트랜짓으로 들어올 때 도착 자리. interactables: sluice(수문 밸브, 열면 배수 터널 철문이 올라간다), transit(배수 터널 → 위성도시), send_box(전송칸). fuse_box = 발전소 대형 퓨즈(위성도시 변전소용)",
  "id": "riverside",
  "name": "강변 화력발전소",
+ "transitArrivals": {"drain": {"pos": [113.6, -29], "yaw": 90}},
  "size": 500,
  "bounds": [
   -250,
@@ -556,6 +557,11 @@
   }
  ],
  "boxes": [
+  {"min": [115.8, 0, -33], "max": [118.4, 3.4, -30.6], "mat": "concrete", "color": "#8a877e", "tag": "drain_head", "name": "배수 터널 입구"},
+  {"min": [115.8, 0, -27.4], "max": [118.4, 3.4, -25], "mat": "concrete", "color": "#8a877e", "tag": "drain_head", "name": "배수 터널 입구"},
+  {"min": [115.8, 2.6, -30.6], "max": [118.4, 3.4, -27.4], "mat": "concrete", "color": "#8a877e", "tag": "drain_head"},
+  {"min": [118.4, 0, -30.8], "max": [119.1, 3.0, -27.2], "mat": "concrete", "color": "#0c0c0b", "tag": "drain_head"},
+  {"min": [115.75, 0, -30.6], "max": [115.95, 2.6, -27.4], "mat": "metal", "tag": "sluice_gate", "gate": "sluice_gate", "visible": false},
   {
    "min": [
     -147.0,
@@ -1786,6 +1792,7 @@
   }
  ],
  "containers": [
+  {"type": "fuse_box", "pos": [-104.5, 0, -39.6], "rot": 0},
   {
    "type": "toolbox",
    "pos": [
@@ -2756,6 +2763,9 @@
   }
  ],
  "interactables": [
+  {"id": "sluice_valve", "kind": "sluice", "name": "수문 밸브", "pos": [110.6, 0, -22.9], "size": [1.0, 1.4, 0.5], "holdSeconds": 6},
+  {"id": "drain_tunnel", "kind": "transit", "name": "냉각수 배수 터널", "to": "satellite", "arrive": "b2_drain", "pos": [115.6, 0, -29], "size": [0.3, 2.6, 3.2], "noBox": true, "gate": "sluice_gate"},
+  {"id": "send_box", "kind": "send_box", "name": "전송칸", "pos": [114.6, 0, -33.8], "size": [0.9, 0.9, 0.7]},
   {
    "id": "generator",
    "kind": "generator",

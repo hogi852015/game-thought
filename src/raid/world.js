@@ -12,6 +12,7 @@ const HEAP_COLORS = { coal: '#1c1b1a', gravel: '#b4bcc4', slag: '#b07050', rubbl
 const CONTAINER_COLORS = {
   jacket: '#3d4a33', drawer: '#6a5a44', toolbox: '#a3341f', crate: '#5d6b3a', weapon_box: '#3f4a2c', med_bag: '#b9b2a6',
   infirmary: '#d0ccc2', fuel_spot: '#8a2a20', electronics: '#2e3438', rad_cache: '#c4a018', lab_crate: '#d4d6d0', cleaner_cache: '#1e2124',
+  fuse_box: '#6b6f5a',
 };
 
 function boxGeo(min, max, color, jitter = 0.06) {
@@ -103,6 +104,22 @@ function terrainGeometry(terrain) {
   return g;
 }
 
+/** 동쪽 담 너머 원자력발전소(그림만, 걸어갈 수 없음): 원자로 건물·환기탑·냉각탑 두 개 */
+function buildNpp(scene, t) {
+  const [x, z] = t.pos;
+  const mat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, fog: true });
+  const add = (geo, m, px, py, pz) => { const o = new THREE.Mesh(geo, m); o.position.set(px, py, pz); scene.add(o); return o; };
+  add(new THREE.BoxGeometry(70, 34, 50), mat('#8d8c86'), x, 17, z);
+  add(new THREE.BoxGeometry(46, 22, 40), mat('#7d7c76'), x + 10, 45, z);
+  add(new THREE.BoxGeometry(120, 14, 30), mat('#9a978d'), x - 20, 7, z + 60);
+  add(new THREE.CylinderGeometry(2.6, 3.6, 110, 12), mat('#b4b0a4'), x + 40, 55, z - 20);
+  for (const [dx, dz] of [[60, 90], [110, 30]]) {
+    const pts = [];
+    for (let i = 0; i <= 16; i++) { const y = (i / 16) * 75, k = (y - 54) / 54; pts.push(new THREE.Vector2(y < 54 ? 21 + 13 * k * k : 21 + 5 * ((y - 54) / 21) ** 2, y)); }
+    add(new THREE.LatheGeometry(pts, 32), mat('#a8a59a'), x + dx, 0, z + dz).material.side = THREE.DoubleSide;
+  }
+}
+
 export function buildWorld(scene, map, boxes, terrain = null) {
   const world = { lights: [], lampMats: [], containerMeshes: [], interactMeshes: {}, update: () => {} };
   const [lo, hi] = map.bounds, size = hi - lo;
@@ -140,18 +157,34 @@ export function buildWorld(scene, map, boxes, terrain = null) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), roadMat);
     m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, 0.015, (z0 + z1) / 2); m.receiveShadow = true; scene.add(m);
   }
-  // 건물 바닥
-  const floorMat = new THREE.MeshStandardMaterial({ color: '#6d6b66', roughness: 0.95, map: noiseTexture(128, '#77756f', 25, true) });
-  for (const b of map.buildings) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(b.x1 - b.x0, b.z1 - b.z0), floorMat);
-    m.rotation.x = -Math.PI / 2; m.position.set((b.x0 + b.x1) / 2, 0.02, (b.z0 + b.z1) / 2); m.receiveShadow = true; scene.add(m);
+  // 광장·운동장·시장 포장, 텃밭 흙, 선로 자갈
+  const flat = (rect, mat, y) => { const [x0, z0, x1, z1] = rect; const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat); m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); m.receiveShadow = true; scene.add(m); return m; };
+  const paveMat = new THREE.MeshStandardMaterial({ color: '#9c978a', roughness: 1, map: noiseTexture(128, '#a29d90', 30, true) });
+  for (const q of map.squares || []) flat(q, paveMat, 0.012);
+  const soilMat = new THREE.MeshStandardMaterial({ color: '#6a5a40', roughness: 1, map: noiseTexture(128, '#6a5a42', 50) });
+  for (const q of map.plots || []) flat([q[0] + 1, q[1] + 1, q[2] - 1, q[3] - 1], soilMat, 0.013);
+  if (map.rail) {
+    const [x0, z0, x1, z1] = map.rail;
+    flat(map.rail, new THREE.MeshStandardMaterial({ color: '#6e6a62', roughness: 1 }), 0.02);
+    const cx = (x0 + x1) / 2, n = Math.floor((z1 - z0) / 0.75);
+    const sl = new THREE.InstancedMesh(new THREE.BoxGeometry(2.5, 0.12, 0.24), new THREE.MeshStandardMaterial({ color: '#3b3027', roughness: 1 }), n);
+    const mt = new THREE.Matrix4();
+    for (let i = 0; i < n; i++) { mt.makeTranslation(cx, 0.06, z0 + 0.4 + i * 0.75); sl.setMatrixAt(i, mt); }
+    scene.add(sl);
+    const railMat = new THREE.MeshStandardMaterial({ color: '#5b5753', roughness: 0.35, metalness: 0.8 });
+    for (const dx of [-0.72, 0.72]) { const rl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, z1 - z0), railMat); rl.position.set(cx + dx, 0.19, (z0 + z1) / 2); scene.add(rl); }
   }
+  // 건물 바닥(1층 건물 + 여러 층 건물 1층)
+  const floorMat = new THREE.MeshStandardMaterial({ color: '#6d6b66', roughness: 0.95, map: noiseTexture(128, '#77756f', 25, true) });
+  for (const b of [...map.buildings, ...(map.footprints || []).filter((f) => f.kind !== 'podium')]) flat([b.x0, b.z0, b.x1, b.z1], floorMat, 0.02);
   // 강
   const r = map.river;
+  let water = null;
+  if (r) {
   const bed = new THREE.Mesh(new THREE.PlaneGeometry(r.x1 - r.x0, size + 40), new THREE.MeshStandardMaterial({ color: '#2a3330', roughness: 1 }));
   bed.rotation.x = -Math.PI / 2; bed.position.set((r.x0 + r.x1) / 2, 0.03, 0); scene.add(bed);
   const waterMat = new THREE.MeshStandardMaterial({ color: '#3f5a55', roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.88 });
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(r.x1 - r.x0, size + 40, 20, 200), waterMat);
+  water = new THREE.Mesh(new THREE.PlaneGeometry(r.x1 - r.x0, size + 40, 20, 200), waterMat);
   water.rotation.x = -Math.PI / 2; water.position.set((r.x0 + r.x1) / 2, 0.06, 0); scene.add(water);
   // 둑
   const embank = [];
@@ -164,6 +197,7 @@ export function buildWorld(scene, map, boxes, terrain = null) {
     g.rotation.x = -Math.PI / 2; g.position.set((r.x0 + r.x1) / 2, 0.08, (c.z0 + c.z1) / 2); scene.add(g);
     const tint = new THREE.Mesh(new THREE.PlaneGeometry(r.x1 - r.x0 + 2, c.z1 - c.z0 + 8), new THREE.MeshBasicMaterial({ color: '#9fb52a', transparent: true, opacity: 0.12, depthWrite: false }));
     tint.rotation.x = -Math.PI / 2; tint.position.set((r.x0 + r.x1) / 2, 0.1, (c.z0 + c.z1) / 2); scene.add(tint);
+  }
   }
 
   // 정적 상자 합치기
@@ -178,6 +212,11 @@ export function buildWorld(scene, map, boxes, terrain = null) {
   const staticMesh = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, map: wallTex }));
   staticMesh.castShadow = true; staticMesh.receiveShadow = true;
   scene.add(staticMesh);
+  // 그림만 있는 창(닫힌 집)
+  if (map.decor?.length) {
+    const dm = new THREE.Mesh(mergeGeometries(map.decor.map((d) => boxGeo(d.min, d.max, d.color || '#2c3236', 0.1))), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.4 }));
+    dm.receiveShadow = true; scene.add(dm);
+  }
 
   // 철조망: 총알과 시야가 통과하므로(shot:false) 실제로 비쳐 보이는 그물 + 기둥으로 그린다
   const fences = boxes.filter((b) => b.mat === 'fence' && b.visible !== false);
@@ -213,7 +252,8 @@ export function buildWorld(scene, map, boxes, terrain = null) {
   }
 
   // 냉각탑
-  for (const t of map.landmarks) {
+  for (const t of map.landmarks || []) {
+    if (t.kind === 'npp') { buildNpp(scene, t); continue; }
     if (t.kind !== 'cooling_tower') continue;
     const pts = [];
     for (let i = 0; i <= 20; i++) {
@@ -233,17 +273,24 @@ export function buildWorld(scene, map, boxes, terrain = null) {
     scene.add(m, m2);
   }
 
-  // 나무
+  // 나무: 강변은 침엽수, 위성도시는 활엽수(보리수·자작나무·포플러·죽은 나무)
+  const trees = map.trees || [];
+  const leafy = map.treeStyle === 'leafy';
   const trunkGeo = new THREE.CylinderGeometry(0.18, 0.28, 7, 6); trunkGeo.translate(0, 3.5, 0);
-  const crownGeo = new THREE.ConeGeometry(2.4, 7, 7); crownGeo.translate(0, 7.5, 0);
-  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: '#3b2f24', roughness: 1 }), map.trees.length);
-  const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshStandardMaterial({ color: '#36412c', roughness: 1 }), map.trees.length);
-  const mtx = new THREE.Matrix4();
-  map.trees.forEach(([x, z, s], i) => {
-    mtx.compose(new THREE.Vector3(x, terrain ? terrain.height(x, z) - 0.2 : 0, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6), new THREE.Vector3(s, s, s));
+  const crownGeo = leafy ? new THREE.IcosahedronGeometry(2.6, 1) : new THREE.ConeGeometry(2.4, 7, 7);
+  if (leafy) { crownGeo.scale(1, 1.15, 1); crownGeo.translate(0, 6.6, 0); } else crownGeo.translate(0, 7.5, 0);
+  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 }), trees.length);
+  const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: leafy }), trees.length);
+  const mtx = new THREE.Matrix4(), tc = new THREE.Color();
+  trees.forEach(([x, z, s], i) => {
+    const kind = map.treeKinds?.[i] || (i % 4 === 0 ? 'dead' : 'pine');
+    const k = kind === 'poplar' ? [s * 0.8, s * 1.35, s * 0.8] : kind === 'birch' ? [s * 0.85, s * 1.05, s * 0.85] : [s, s, s];
+    mtx.compose(new THREE.Vector3(x, terrain ? terrain.height(x, z) - 0.2 : 0, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6), new THREE.Vector3(...k));
     trunks.setMatrixAt(i, mtx);
-    // 일부는 죽은 나무(잎 없음)
-    if (i % 4 === 0) mtx.makeScale(0, 0, 0);
+    trunks.setColorAt(i, tc.set(kind === 'birch' ? '#d8d4c8' : '#3b2f24'));
+    crowns.setColorAt(i, tc.set(kind === 'birch' ? '#7c8f4e' : kind === 'poplar' ? '#4f6638' : leafy ? '#5d7040' : '#36412c').multiplyScalar(0.85 + Math.random() * 0.3));
+    // 죽은 나무(잎 없음)
+    if (kind === 'dead') mtx.makeScale(0, 0, 0);
     crowns.setMatrixAt(i, mtx);
   });
   trunks.castShadow = crowns.castShadow = true;
@@ -253,7 +300,7 @@ export function buildWorld(scene, map, boxes, terrain = null) {
   map.containers.forEach((c, i) => {
     const [w, h, d, y] = CONTAINER_SIZES[c.type] || [1, 1, 1, 0];
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: CONTAINER_COLORS[c.type] || '#666', roughness: 0.8 }));
-    m.position.set(c.pos[0], y + h / 2, c.pos[2]);
+    m.position.set(c.pos[0], (c.pos[1] || 0) + y + h / 2, c.pos[2]);
     m.castShadow = true; m.receiveShadow = true;
     m.userData = { lootIndex: i };
     if (c.type === 'rad_cache') {
@@ -281,7 +328,7 @@ export function buildWorld(scene, map, boxes, terrain = null) {
       tank.rotation.z = Math.PI / 2; tank.position.y = h * 0.95; grp.add(tank);
       const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshStandardMaterial({ color: '#300', emissive: '#000' }));
       lamp.position.set(w / 2 + 0.05, h * 0.6, 0); grp.add(lamp);
-      world.generatorLamp = lamp;
+      world.generatorLamp = world.powerLamp = lamp;
       world.generatorBody = body;
     } else if (it.kind === 'bridge_console') {
       const c = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: '#3d4448', roughness: 0.5 }));
@@ -291,6 +338,45 @@ export function buildWorld(scene, map, boxes, terrain = null) {
       const lever = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.4, 0.06), new THREE.MeshStandardMaterial({ color: '#b02a1a' }));
       lever.position.set(w * 0.3, h + 0.15, 0); grp.add(lever);
       world.consoleScreen = scr; world.consoleLever = lever;
+    } else if (it.kind === 'substation') {
+      // 변전소 배전반: 회색 철제 함 + 빈 퓨즈 자리 + 빨간 등
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: '#6a6f6c', roughness: 0.6, metalness: 0.4 }));
+      cab.position.y = h / 2; grp.add(cab);
+      const slot = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.6, 0.05), new THREE.MeshStandardMaterial({ color: '#111' }));
+      slot.position.set(0, h * 0.6, d / 2 + 0.02); grp.add(slot);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshStandardMaterial({ color: '#300', emissive: '#801010' }));
+      lamp.position.set(w * 0.35, h * 0.85, d / 2 + 0.05); grp.add(lamp);
+      world.powerLamp = lamp;
+      // 고압 경고판(노랑)
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.35), new THREE.MeshStandardMaterial({ color: '#c9a227' }));
+      sign.position.set(-w * 0.3, h * 0.8, d / 2 + 0.01); grp.add(sign);
+    } else if (it.kind === 'gate') {
+      const door = new THREE.Mesh(new THREE.BoxGeometry(Math.max(w, d), h, Math.min(w, d)), new THREE.MeshStandardMaterial({ color: '#4b4e4c', roughness: 0.5, metalness: 0.5 }));
+      if (d > w) door.rotation.y = Math.PI / 2;
+      door.position.y = h / 2; grp.add(door);
+    } else if (it.kind === 'lift') {
+      // 엘리베이터 호출 버튼(문 옆)
+      const btn = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.26, 0.16), new THREE.MeshStandardMaterial({ color: '#2a2a2a', emissive: '#000' }));
+      btn.position.y = 1.2; grp.add(btn);
+      world.liftButtons = [...(world.liftButtons || []), btn];
+    } else if (it.kind === 'sluice') {
+      // 수문 밸브: 벽에 붙은 관 + 붉은 핸들 바퀴
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, h, 10), new THREE.MeshStandardMaterial({ color: '#5c6266', metalness: 0.5, roughness: 0.5 }));
+      pipe.position.y = h / 2; grp.add(pipe);
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.04, 6, 16), new THREE.MeshStandardMaterial({ color: '#9a2a1a', roughness: 0.6 }));
+      wheel.position.set(0, h * 0.75, 0.25); grp.add(wheel);
+      world.sluiceWheel = wheel;
+    } else if (it.kind === 'send_box') {
+      // 전송칸: 녹색 철제 함(뚜껑에 흰 화살표)
+      const bx = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: '#3d5a3a', roughness: 0.6, metalness: 0.3 }));
+      bx.position.y = h / 2; grp.add(bx);
+      const ar = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.5, d * 0.5), new THREE.MeshBasicMaterial({ color: '#d8d8c8' }));
+      ar.rotation.x = -Math.PI / 2; ar.position.y = h + 0.005; grp.add(ar);
+    } else if (it.kind === 'transit' && it.gate) {
+      // 배수 터널 철문(수문 밸브를 돌리면 사라진다)
+      const g = new THREE.Mesh(new THREE.BoxGeometry(Math.max(w, 0.15), h, d), new THREE.MeshStandardMaterial({ color: '#4d5254', roughness: 0.5, metalness: 0.6 }));
+      g.position.y = h / 2; grp.add(g);
+      world.interactMeshes[it.gate] = g;
     }
     grp.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(grp);
@@ -309,6 +395,8 @@ export function buildWorld(scene, map, boxes, terrain = null) {
 
   // 아치교: 강 양쪽에서 들려 올라가는 두 판 + 위의 아치 철골
   const br = map.bridge;
+  world.setBridge = () => {};
+  if (br) {
   const half = (br.x1 - br.x0) / 2, wid = br.z1 - br.z0;
   const deckMat = new THREE.MeshStandardMaterial({ color: '#4d4f4c', roughness: 0.7, metalness: 0.4, map: noiseTexture(128, '#5a5a56', 40, true) });
   const leaves = [];
@@ -350,6 +438,11 @@ export function buildWorld(scene, map, boxes, terrain = null) {
     for (const l of leaves) l.pivot.rotation.z = -l.sign * ang;
   };
   world.setBridge(0);
+  }
+
+  // 전기가 들어오면 엘리베이터 버튼이 초록으로
+  const setPowerX = world.setPower;
+  world.setPower = (on) => { setPowerX(on); for (const b of world.liftButtons || []) b.material.emissive.set(on ? '#30c040' : '#000'); };
 
   // 찢긴 시체(변이체 예고 흔적)
   const goreMat = new THREE.MeshStandardMaterial({ color: '#3a1a14', roughness: 0.6 });
@@ -365,9 +458,11 @@ export function buildWorld(scene, map, boxes, terrain = null) {
     t += dt;
     extracts.update(dt);
     // 물결
-    const p = water.geometry.attributes.position;
-    for (let i = 0; i < p.count; i += 3) p.setZ(i, Math.sin(t * 1.3 + p.getY(i) * 0.15 + p.getX(i) * 0.3) * 0.04);
-    p.needsUpdate = true;
+    if (water) {
+      const p = water.geometry.attributes.position;
+      for (let i = 0; i < p.count; i += 3) p.setZ(i, Math.sin(t * 1.3 + p.getY(i) * 0.15 + p.getX(i) * 0.3) * 0.04);
+      p.needsUpdate = true;
+    }
     // 그림자 카메라가 플레이어를 따라감
     sun.position.set(playerPos[0] + 80, 140, playerPos[2] + 40);
     sun.target.position.set(playerPos[0], 0, playerPos[2]);

@@ -140,7 +140,7 @@ function buildTruck(scene, e, map, fx, sounds) {
   // 반쯤 열린 차단기(바리케이드 틈 옆): 노랑·검정 줄무늬 막대가 들려 있다
   const [x0, z0, x1, z1] = truckRect(m);
   const bar = map.cover.filter((c) => c.name === '검문소 바리케이드');
-  if (bar.length) {
+  if (bar.length && m.dir[0] === 1) {
     const bx = bar[0].pts[0][0], postZ = Math.max(z0, z1) + 0.9;
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.2, 0.25), std('#3a3a36')); post.position.set(bx - 0.6, 0.6, postZ); scene.add(post);
     const c = document.createElement('canvas'); c.width = 128; c.height = 8;
@@ -153,73 +153,122 @@ function buildTruck(scene, e, map, fx, sounds) {
     pole.position.set(bx - 0.6, 1.15, postZ); pole.rotation.x = 0.28; pole.castShadow = true; scene.add(pole);
   }
   void x0; void x1;
-  // 맵 밖으로 이어지는 길(담장 틈으로 보인다)
-  const lo = map.bounds[0];
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(90, 160), std('#76735a', { roughness: 1 }));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(lo - 20 - 45, -0.01, m.front[1]); ground.receiveShadow = true; scene.add(ground);
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(110, 6), std('#4a4945', { roughness: 1 }));
-  road.rotation.x = -Math.PI / 2; road.position.set(lo - 55, 0.012, 0); road.receiveShadow = true; scene.add(road);
+  // 맵 밖으로 이어지는 길(담장 틈으로 보인다): 트럭 앞 끝에서 바깥쪽으로
+  const ox = -m.dir[0], oz = -m.dir[1], alongX = Math.abs(ox) > 0.5;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(alongX ? 90 : 160, alongX ? 160 : 90), std('#76735a', { roughness: 1 }));
+  ground.rotation.x = -Math.PI / 2; ground.position.set(m.front[0] + ox * 65, -0.01, m.front[1] + oz * 65); ground.receiveShadow = true; scene.add(ground);
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(alongX ? 110 : 6, alongX ? 6 : 110), std('#4a4945', { roughness: 1 }));
+  road.rotation.x = -Math.PI / 2; road.position.set(m.front[0] + ox * 55, 0.012, m.front[1] + oz * 55); road.receiveShadow = true; scene.add(road);
 }
 
 // ---------------------------------------------------------------- 철도 터널
+// 남쪽(기본) 또는 북쪽(side 'n') 담장에 붙는다. 지역 좌표: 입구 가운데가 원점, +z 가 터널 속(맵 밖)
 function buildTunnel(scene, e, map, terrain, fx, sounds) {
   const m = e.marker, [mx, mz] = m.mouth, hw = m.width / 2, H = m.height;
-  const hAt = (x, z) => (terrain ? terrain.height(x, z) : 0);
+  const sg = m.side === 'n' ? -1 : 1;
+  const W = (x, y, z) => [mx + sg * x, y, mz + sg * z];
+  const hAt = (x, z) => (terrain ? terrain.height(mx + sg * x, mz + sg * z) : 0);
+  const g = new THREE.Group(); g.position.set(mx, 0, mz); if (sg < 0) g.rotation.y = Math.PI; scene.add(g);
   // 선로: 침목 + 레일 + 자갈. 화차 밑 옆 선로에서 터널 속까지
-  const depth = 36, z0 = m.railFrom, z1 = mz + depth;
+  const depth = 36, z0 = (m.railFrom - mz) * sg, z1 = depth;
   const ballast = new THREE.Mesh(new THREE.PlaneGeometry(3.4, z1 - z0), std('#6e6a62', { roughness: 1 }));
-  ballast.rotation.x = -Math.PI / 2; ballast.position.set(mx, 0.025, (z0 + z1) / 2); ballast.receiveShadow = true; scene.add(ballast);
+  ballast.rotation.x = -Math.PI / 2; ballast.position.set(0, 0.025, (z0 + z1) / 2); ballast.receiveShadow = true; g.add(ballast);
   const sleeperGeo = new THREE.BoxGeometry(2.5, 0.12, 0.24);
   const nSl = Math.floor((z1 - z0) / 0.75);
   const sleepers = new THREE.InstancedMesh(sleeperGeo, std('#3b3027', { roughness: 1 }), nSl);
   const mtx = new THREE.Matrix4();
-  for (let i = 0; i < nSl; i++) { const z = z0 + 0.4 + i * 0.75; mtx.makeTranslation(mx, hAt(mx, z) + 0.06, z); sleepers.setMatrixAt(i, mtx); }
-  sleepers.receiveShadow = true; scene.add(sleepers);
+  for (let i = 0; i < nSl; i++) { const z = z0 + 0.4 + i * 0.75; mtx.makeTranslation(0, hAt(0, z) + 0.06, z); sleepers.setMatrixAt(i, mtx); }
+  sleepers.receiveShadow = true; g.add(sleepers);
   const railMat = std('#5b5753', { roughness: 0.35, metalness: 0.8 });
-  for (const dx of [-0.72, 0.72]) box(scene, railMat, mx + dx - 0.04, 0.12, z0, mx + dx + 0.04, 0.26, z1);
-  // 화차 밑을 지나는 옆 선로
-  for (const dz of [-0.72, 0.72]) box(scene, railMat, mx - 28, 0.12, z0 - 2 + dz - 0.04, mx + 22, 0.26, z0 - 2 + dz + 0.04);
+  for (const dx of [-0.72, 0.72]) box(g, railMat, dx - 0.04, 0.12, z0, dx + 0.04, 0.26, z1);
+  // 화차 밑을 지나는 옆 선로(강변 맵)
+  if (m.sideRail !== false && !m.side) for (const dz of [-0.72, 0.72]) box(g, railMat, -28, 0.12, z0 - 2 + dz - 0.04, 22, 0.26, z0 - 2 + dz + 0.04);
 
   // 터널 속: 어두운 벽·천장, 끝은 깜깜하다
   const dk = std('#121210', { roughness: 1 });
-  box(scene, dk, mx - hw - 0.6, 0, mz, mx - hw, H + 0.6, z1);
-  box(scene, dk, mx + hw, 0, mz, mx + hw + 0.6, H + 0.6, z1);
-  box(scene, dk, mx - hw - 0.6, H, mz, mx + hw + 0.6, H + 0.6, z1);
+  box(g, dk, -hw - 0.6, 0, 0, -hw, H + 0.6, z1);
+  box(g, dk, hw, 0, 0, hw + 0.6, H + 0.6, z1);
+  box(g, dk, -hw - 0.6, H, 0, hw + 0.6, H + 0.6, z1);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(m.width, depth), std('#1c1b18', { roughness: 1 }));
-  floor.rotation.x = -Math.PI / 2; floor.position.set(mx, 0.02, mz + depth / 2); scene.add(floor);
+  floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0.02, depth / 2); g.add(floor);
   const end = new THREE.Mesh(new THREE.PlaneGeometry(m.width, H), new THREE.MeshBasicMaterial({ color: '#000' }));
-  end.position.set(mx, H / 2, z1 - 0.5); end.rotation.y = Math.PI; scene.add(end);
-  // 터널이 뚫린 언덕(맵 밖)
-  // 담장 바깥쪽 반만 있는 둔덕 + 앞면(터널 구멍이 뚫린 절벽)
+  end.position.set(0, H / 2, z1 - 0.5); end.rotation.y = Math.PI; g.add(end);
+  // 터널이 뚫린 언덕(맵 밖): 담장 바깥쪽 반만 있는 둔덕 + 앞면(터널 구멍이 뚫린 절벽)
   const hillMat = std('#6a6e4f', { roughness: 1 });
   const hill = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 10, 0, Math.PI, 0, Math.PI / 2), hillMat);
-  hill.scale.set(48, 16, 34); hill.position.set(mx, 0, mz); hill.receiveShadow = true; scene.add(hill);
+  hill.scale.set(48, 16, 34); hill.receiveShadow = true; g.add(hill);
   const cliff = new THREE.Shape(); cliff.moveTo(48, -1); cliff.absellipse(0, 0, 48, 16, 0, Math.PI, false); cliff.lineTo(-48, -1); // 구멍이 바닥선에 닿지 않게 땅 밑까지
   const hole = new THREE.Path(); hole.moveTo(-hw, 0); hole.lineTo(-hw, H); hole.lineTo(hw, H); hole.lineTo(hw, 0); hole.lineTo(-hw, 0);
   cliff.holes.push(hole);
   const front = new THREE.Mesh(new THREE.ShapeGeometry(cliff, 24), std('#5f6248', { roughness: 1, side: THREE.DoubleSide }));
-  front.position.set(mx, 0, mz + 0.05); scene.add(front);
+  front.position.set(0, 0, 0.05); g.add(front);
 
   // 초록 신호 플레어: 입구 옆 땅에 꽂혀 타고 있다
-  const fp = [mx + hw + 0.9, hAt(mx + hw + 0.9, mz - 3.4), mz - 3.4];
-  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.35, 8), std('#2c2c2a')); stick.position.set(fp[0], fp[1] + 0.17, fp[2]); stick.rotation.z = 0.25; scene.add(stick);
-  const flame = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: '#d8ffd8' })); flame.position.set(fp[0] - 0.05, fp[1] + 0.38, fp[2]); scene.add(flame);
-  const fGlow = glow('#7dff8a', 2.2, true); fGlow.position.copy(flame.position); scene.add(fGlow);
-  const fLight = new THREE.PointLight('#53ff6e', 22, 30, 1.4); fLight.position.set(fp[0], fp[1] + 0.9, fp[2]); scene.add(fLight);
+  const fl = [hw + 0.9, hAt(hw + 0.9, -3.4), -3.4];
+  const fp = W(...fl);
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.35, 8), std('#2c2c2a')); stick.position.set(fl[0], fl[1] + 0.17, fl[2]); stick.rotation.z = 0.25; g.add(stick);
+  const flame = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: '#d8ffd8' })); flame.position.set(fl[0] - 0.05, fl[1] + 0.38, fl[2]); g.add(flame);
+  const fGlow = glow('#7dff8a', 2.2, true); fGlow.position.copy(flame.position); g.add(fGlow);
+  const fLight = new THREE.PointLight('#53ff6e', 22, 30, 1.4); fLight.position.set(fl[0], fl[1] + 0.9, fl[2]); g.add(fLight);
   fx.push(new Smoke(scene, { pos: [fp[0], fp[1] + 0.5, fp[2]], color: '#7ce68c', endColor: '#b9d9bd', rate: 6, life: 13, rise: 2.6, spread: 0.4, size: [0.5, 7], opacity: 0.55, drift: [0.6, -0.25] }));
   let t = 0;
   fx.push({ update(dt) { t += dt; const f = 0.75 + Math.sin(t * 31) * 0.12 + Math.sin(t * 13.7) * 0.1 + Math.random() * 0.08; fLight.intensity = 22 * f; fGlow.scale.setScalar(2.2 * f); } });
   sounds.push({ kind: 'flare', pos: fp, radius: 28, gain: 0.3 });
 
   // 선로 신호등: 위 초록 켜짐, 아래 빨강 꺼짐
-  const sx = mx - hw - 1.2, sz = mz - 4;
+  const sx = -hw - 1.2, sz = -4;
   const sy = hAt(sx, sz);
-  box(scene, std('#2f3130'), sx - 0.07, sy, sz - 0.07, sx + 0.07, sy + 4.2, sz + 0.07);
-  box(scene, std('#161716'), sx - 0.25, sy + 3.3, sz - 0.12, sx + 0.25, sy + 4.4, sz + 0.12);
+  box(g, std('#2f3130'), sx - 0.07, sy, sz - 0.07, sx + 0.07, sy + 4.2, sz + 0.07);
+  box(g, std('#161716'), sx - 0.25, sy + 3.3, sz - 0.12, sx + 0.25, sy + 4.4, sz + 0.12);
   const on = new THREE.Mesh(new THREE.CircleGeometry(0.13, 12), new THREE.MeshStandardMaterial({ color: '#0f3', emissive: GREEN, emissiveIntensity: 2.5 }));
-  on.position.set(sx, sy + 4.1, sz - 0.13); on.rotation.y = Math.PI; scene.add(on);
-  const off = new THREE.Mesh(new THREE.CircleGeometry(0.13, 12), std('#2a0d0b')); off.position.set(sx, sy + 3.62, sz - 0.13); off.rotation.y = Math.PI; scene.add(off);
-  const sg = glow(GREEN, 1.3, true); sg.position.set(sx, sy + 4.1, sz - 0.2); scene.add(sg);
+  on.position.set(sx, sy + 4.1, sz - 0.13); on.rotation.y = Math.PI; g.add(on);
+  const off = new THREE.Mesh(new THREE.CircleGeometry(0.13, 12), std('#2a0d0b')); off.position.set(sx, sy + 3.62, sz - 0.13); off.rotation.y = Math.PI; g.add(off);
+  const sgl = glow(GREEN, 1.3, true); sgl.position.set(sx, sy + 4.1, sz - 0.2); g.add(sgl);
+}
+
+// ---------------------------------------------------------------- 하천 배수관(위성도시 서쪽)
+// 담장 밑으로 뚫린 큰 콘크리트 관. 안쪽에 꺾어 둔 초록 화학 발광봉 + 물 흐르는 소리
+function buildCulvert(scene, e, fx, sounds) {
+  const [x, z] = e.marker.mouth;
+  const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
+  const conc = std('#7d7a72', { roughness: 1 }), dk = std('#0d0d0c', { roughness: 1 });
+  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 14, 20, 1, true), std('#55534d', { roughness: 1, side: THREE.DoubleSide }));
+  pipe.rotation.z = Math.PI / 2; pipe.position.set(-7, 1.2, 0); g.add(pipe);
+  const endCap = new THREE.Mesh(new THREE.CircleGeometry(1.6, 20), new THREE.MeshBasicMaterial({ color: '#000' })); endCap.rotation.y = Math.PI / 2; endCap.position.set(-13.5, 1.2, 0); g.add(endCap);
+  box(g, conc, -0.6, 0, -4, 0.4, 3.6, -1.7); box(g, conc, -0.6, 0, 1.7, 0.4, 3.6, 4); box(g, conc, -0.6, 2.8, -1.7, 0.4, 3.6, 1.7);
+  box(g, dk, -14, -0.1, -1.4, 0, 0.05, 1.4);
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.16, 6), new THREE.MeshBasicMaterial({ color: '#9dff9a' }));
+  stick.position.set(-1.6, 0.12, 0.4); stick.rotation.z = Math.PI / 2; g.add(stick);
+  const gl = glow(GREEN, 1.2); gl.position.set(-1.6, 0.2, 0.4); g.add(gl);
+  const pl = new THREE.PointLight(GREEN, 5, 9, 1.5); pl.position.set(-1.4, 0.6, 0.4); g.add(pl);
+  sounds.push({ kind: 'water', pos: [x - 2, 0.6, z], radius: 30, gain: 0.35 });
+  void fx;
+}
+
+// ---------------------------------------------------------------- 옥상 헬기장(위성도시 중앙 타워)
+// 바닥 H 표시 + 초록 착륙등 + 무전기 잡음. 엘리베이터로 올라와야 한다
+function buildHelipad(scene, e, fx, sounds) {
+  const [x, z] = e.marker.at, y = e.marker.y;
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const cx = c.getContext('2d');
+  cx.fillStyle = '#3d3f3c'; cx.fillRect(0, 0, 256, 256);
+  cx.strokeStyle = '#d8c040'; cx.lineWidth = 14; cx.beginPath(); cx.arc(128, 128, 110, 0, 7); cx.stroke();
+  cx.fillStyle = '#e8e4d8'; cx.font = 'bold 150px sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('H', 128, 136);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const pad = new THREE.Mesh(new THREE.PlaneGeometry(7, 7), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
+  pad.rotation.x = -Math.PI / 2; pad.position.set(x, y + 0.02, z); pad.receiveShadow = true; scene.add(pad);
+  const lamps = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const l = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshStandardMaterial({ color: '#163', emissive: GREEN, emissiveIntensity: 1.5 }));
+    l.position.set(x + Math.cos(a) * 3.8, y + 0.08, z + Math.sin(a) * 3.8); scene.add(l); lamps.push(l);
+  }
+  const gl = glow(GREEN, 2.0, true); gl.position.set(x, y + 0.5, z); scene.add(gl);
+  // 무전기(바닥에 놓인 상자)
+  box(scene, std('#2d3129'), x + 3, y, z - 3.2, x + 3.5, y + 0.3, z - 2.9);
+  let t = 0;
+  fx.push({ update(dt) { t += dt; lamps.forEach((l, i) => { l.material.emissiveIntensity = 0.6 + 1.6 * Math.max(0, Math.sin(t * 3 - i * 0.8)); }); } });
+  sounds.push({ kind: 'radio', pos: [x + 3.2, y + 0.3, z - 3], radius: 14, gain: 0.25 });
 }
 
 // ---------------------------------------------------------------- 화물 엘리베이터
@@ -320,6 +369,8 @@ export function buildExtracts(scene, map, terrain) {
     else if (k === 'tunnel') buildTunnel(scene, e, map, terrain, fx, sounds);
     else if (k === 'elevator') { buildElevator(scene, e, map, fx, sounds, state); panels.add(e.marker.panel); }
     else if (k === 'boat') buildBoat(scene, e, fx, sounds);
+    else if (k === 'culvert') buildCulvert(scene, e, fx, sounds);
+    else if (k === 'helipad') buildHelipad(scene, e, fx, sounds);
   }
   return {
     sounds, panels, state,

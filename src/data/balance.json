@@ -225,8 +225,9 @@
   "loadMoveMul": 0.5
  },
  "aim": {
-  "_doc": "플레이어 사격 퍼짐 규칙. 정조준이면 연사 누적 퍼짐은 0, 이동 퍼짐은 adsMoveSpreadCut 비율만큼 줄인다. centerBias(0~1)가 클수록 탄이 조준점 가운데로 몰린다",
+  "_doc": "플레이어 사격 퍼짐 규칙. 정조준이면 연사 누적 퍼짐은 0, 이동 퍼짐은 adsMoveSpreadCut 비율만큼 줄인다. centerBias(0~1)가 클수록 탄이 조준점 가운데로 몰린다. hipMoveSpreadMul = 지향사격 중 이동 퍼짐에 곱하는 배율",
   "adsMoveSpreadCut": 0.75,
-  "centerBias": 0.6
+  "centerBias": 0.6,
+  "hipMoveSpreadMul": 0.3
  }
 }

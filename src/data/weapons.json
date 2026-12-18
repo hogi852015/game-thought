@@ -12,11 +12,11 @@
     "ammo_9_ap"
    ],
    "spread": {
-    "hip": 1.6,
-    "ads": 0.25,
+    "hip": 0.8,
+    "ads": 0.1,
     "move": 1.4,
-    "perShot": 0.25,
-    "max": 3.5
+    "perShot": 0.12,
+    "max": 2.0
    },
    "recoil": [
     [
@@ -72,11 +72,11 @@
     "ammo_762_bp"
    ],
    "spread": {
-    "hip": 2.4,
-    "ads": 0.12,
+    "hip": 1.2,
+    "ads": 0.05,
     "move": 2.0,
-    "perShot": 0.18,
-    "max": 4.0
+    "perShot": 0.09,
+    "max": 2.0
    },
    "recoil": [
     [
@@ -165,8 +165,8 @@
     "ammo_12_slug"
    ],
    "spread": {
-    "hip": 2.0,
-    "ads": 0.6,
+    "hip": 1.0,
+    "ads": 0.3,
     "move": 1.5,
     "perShot": 0.0,
     "max": 2.5

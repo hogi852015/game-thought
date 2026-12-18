@@ -121,7 +121,12 @@ export class WeaponHandler {
     // 확산
     const moving = Math.min(1, p.speedNow / BAL.player.walkSpeed);
     const sp = d.spread;
-    let spread = THREE.MathUtils.lerp(sp.hip, sp.ads, this.adsT) + sp.move * moving + Math.min(sp.max, sp.perShot * this.shotIndex);
+    // 정조준하면 운(무작위 퍼짐)이 아니라 실력(고정 반동 패턴 제어)으로 맞힌다:
+    // 연사 누적 퍼짐은 정조준 정도만큼 사라지고, 이동 퍼짐도 크게 줄어든다.
+    const hipOnly = 1 - this.adsT;
+    let spread = THREE.MathUtils.lerp(sp.hip, sp.ads, this.adsT)
+      + sp.move * moving * (1 - BAL.aim.adsMoveSpreadCut * this.adsT)
+      + Math.min(sp.max, sp.perShot * this.shotIndex) * hipOnly;
     if (!p.moveState.onGround) spread += 3;
     if (p.body.armFractured() && p.body.painkiller <= 0) spread *= 1.6;
     // 반동 (고정 패턴)
@@ -137,7 +142,7 @@ export class WeaponHandler {
     const cam = raid.camera;
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
     for (let i = 0; i < (a.pellets || 1); i++) {
-      const dir = discSpread(fwd, deg(spread + (a.pelletSpread || 0) * (a.pellets > 1 ? 1 : 0)));
+      const dir = discSpread(fwd, deg(spread + (a.pelletSpread || 0) * (a.pellets > 1 ? 1 : 0)), BAL.aim.centerBias);
       raid.shoot({ origin: eye, dir: [dir.x, dir.y, dir.z], ammoId, falloff: d.falloff, shooter: 'player', tracer: i === 0 });
     }
     playGunshot(d.sound, null, { own: true, indoor: p.indoors() });
@@ -388,9 +393,11 @@ export class WeaponHandler {
 function easeInOut(x) { return x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2; }
 
 const _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3();
-/** 원(disc) 안에서 고르게 퍼뜨린다 (yaw/pitch 따로 굴리면 네모난 탄착군이 된다) */
-export function discSpread(fwd, radians) {
-  const r = Math.sqrt(Math.random()) * radians, a = Math.random() * Math.PI * 2;
+/** 원(disc) 안에서 퍼뜨린다 (yaw/pitch 따로 굴리면 네모난 탄착군이 된다)
+ *  centerBias 0 = 원 안에 고르게, 1 = 가운데로 강하게 몰림 (대부분 조준점 근처에 박힌다) */
+export function discSpread(fwd, radians, centerBias = 0) {
+  const u = Math.random();
+  const r = Math.pow(u, 0.5 + 1.5 * centerBias) * radians, a = Math.random() * Math.PI * 2;
   const up = Math.abs(fwd.y) > 0.99 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
   _t1.crossVectors(fwd, up).normalize(); _t2.crossVectors(_t1, fwd).normalize();
   return fwd.clone().multiplyScalar(Math.cos(r)).addScaledVector(_t1, Math.sin(r) * Math.cos(a)).addScaledVector(_t2, Math.sin(r) * Math.sin(a)).normalize();

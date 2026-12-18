@@ -58,6 +58,57 @@ SPAWNS=[(-198,-30,0),(-198,150,0),(10,198,-90),(130,-198,90)]
 SUBST=(-20,-32,30,22)
 RAD=[(172,-200,200,200)]
 HEAPS=[(-70,-100,8,"흙더미"),(20,110,9,"무너진 패널 아파트 잔해"),(170,-60,6,"")]
+
+# ---- 블록 사이 생활 흔적
+PARK=(-18,-190,54,-92)
+MARKET=(-74,108,-8,144)
+def inrect(x,z,r,m=0): return r[0]-m<=x<=r[2]+m and r[1]-m<=z<=r[3]+m
+def blocked(x,z,m=2.5):
+  if any(inrect(x,z,b[1:5],m) for b in B+old): return True
+  if any(inrect(x,z,r,1.5) for r in ROADS): return True
+  if inrect(x,z,SQUARE) or inrect(x,z,FIELD) or inrect(x,z,RAIL,3) or inrect(x,z,MARKET,1) or inrect(x,z,RAD[0]): return True
+  if any(inrect(x,z,p,0.5) for p in plots): return False
+  return abs(x)>197 or abs(z)>197
+random.seed(5)
+TREES=[]
+for (x0,z0,x1,z1) in ROADS:
+  horiz=(x1-x0)>(z1-z0)
+  L=(x1-x0) if horiz else (z1-z0)
+  t=4
+  while t<L:
+    for side in (-5,5):
+      x,z=((x0+t, (z0 if side<0 else z1)+side) if horiz else ((x0 if side<0 else x1)+side, z0+t))
+      if not blocked(x,z): TREES.append((x,z))
+    t+=random.choice([8,9,10])
+for i in range(900):
+  x=random.uniform(PARK[0],PARK[2]); z=random.uniform(PARK[1],PARK[3])
+  if i%3==0 and not blocked(x,z): TREES.append((x,z))
+for c in COURT:
+  for i in range(40):
+    x=random.uniform(c[0]+6,c[2]-6); z=random.uniform(c[1]+6,c[3]-6)
+    if not blocked(x,z,4): TREES.append((x,z))
+for i in range(140):
+  x=random.uniform(-195,195); z=random.uniform(-195,195)
+  if not blocked(x,z,4) and not inrect(x,z,PARK): TREES.append((x,z))
+# 지상 난방 배관 (넘어가거나 숨을 수 있는 엄폐물, 도로 위로는 ㄷ자로 높이 넘어감)
+PIPES=[[(-104,-112),(-80,-112),(-80,-40)],[(-80,-40),(-30,-40)],[(54,-88),(80,-88),(80,60)],[(80,60),(80,92)],[(-8,60),(-8,100),(58,100)],[(-104,100),(-104,92)]]
+pipe_boxes=[]
+for pl in PIPES:
+  for (a,b) in zip(pl,pl[1:]):
+    x0,x1=sorted([a[0],b[0]]); z0,z1=sorted([a[1],b[1]])
+    pipe_boxes.append(("배관",x0-0.7,z0-0.7,x1+0.7,z1+0.7,0.5,"#c9a27a","",""))
+CARS=[]
+for i in range(400):
+  r=random.choice(ROADS); horiz=(r[2]-r[0])>(r[3]-r[1])
+  if horiz: x=random.uniform(r[0]+5,r[2]-5); z=random.choice([r[1]+1.5,r[3]-1.5]); w,d=4.5,2
+  else: z=random.uniform(r[1]+5,r[3]-5); x=random.choice([r[0]+1.5,r[2]-1.5]); w,d=2,4.5
+  if any(inrect(x,z,q,3) for q in ROADS if q!=r): continue
+  if len(CARS)<34: CARS.append(("차",x-w/2,z-d/2,x+w/2,z+d/2,0.5,random.choice(["#7d5a48","#5f6f63","#6b6f80","#8a7a52"]),"",""))
+STALLS=[]
+for zz in range(112,142,8):
+  for xx in range(-70,-12,5): STALLS.append(("가판",xx,zz,xx+3.6,zz+2.6,0.7,"#9c7d6a","",""))
+KIOSKS=[("매점",-96,-86,-92,-83,1,"#5b7a8c","",""),("정류장",40,80,48,82,1,"#6b8c5b","",""),("매점",74,-64,78,-61,1,"#5b7a8c","",""),("정류장",-60,62,-52,64,1,"#6b8c5b","","")]
+SMALL=pipe_boxes+CARS+STALLS+KIOSKS
 W,H=2600,1960
 S=3.0; OX=100; OY=190
 def P(x,z): return (OX+(x+200)*S, OY+(z+200)*S)
@@ -88,7 +139,14 @@ o.append(text(5,-2,"광장 지하 · 변전소",20,"#2a3a58")); o.append(text(5,
 for (x,z,r,n) in HEAPS:
   p=P(x,z); o.append(f'<ellipse cx="{p[0]}" cy="{p[1]}" rx="{r*S*1.3}" ry="{r*S}" fill="#a7987c" opacity="0.8"/>')
   if n: o.append(text(x,z+r+6,n,18,"#5b4c33"))
+o.append(rect(*PARK,"#c2cc9e"))
+o.append(rect(*MARKET,"#d9cfb9","#a8987c",1.5))
 for p in plots: o.append(rect(*p,"#cfd3a8","#8a7a55",1.5,extra='stroke-dasharray="5 4"'))
+for b in SMALL: o.append(rect(*b[1:5],b[6],"#0004",0.8))
+for (x,z) in TREES:
+  p=P(x,z); o.append(f'<circle cx="{p[0]:.1f}" cy="{p[1]:.1f}" r="{random.choice([5,6,7])}" fill="#6f8f4e" opacity="0.85"/>')
+o.append(text(18,-176,"자작나무 공원 (숲)",22,"#3d5a22"))
+o.append(text(-41,105,"시장 가판대",20,"#5b4532"))
 for b in old: o.append(rect(*b[1:5],b[6],"#5e4d3d",1))
 o.append(text(-146,-44,"개인주택지 (울타리 텃밭 + 1~2층 집)",24,"#4f3a26",weight="bold"))
 o.append(text(-146,100,"차고 단지 (차고 열 사이 통로 6~7m)",24,"#4f3a26",weight="bold"))
@@ -132,8 +190,11 @@ leg(lambda x,y:f'<polygon points="{x+24},{y} {x},{y-13} {x},{y+13}" fill="#2b6fd
 leg(lambda x,y:f'<rect x="{x}" y="{y-14}" width="28" height="28" fill="#e8cf86"/>',"방사능 오염 (발전소 쪽)")
 leg(lambda x,y:f'<rect x="{x}" y="{y-14}" width="28" height="28" fill="#3c4a63" opacity="0.3" stroke="#3c4a63" stroke-dasharray="6 4" stroke-width="3"/>',"지하 공간")
 leg(lambda x,y:f'<line x1="{x}" y1="{y}" x2="{x+28}" y2="{y}" stroke="#e2b400" stroke-width="5" stroke-dasharray="8 6"/>',"전력 연결 (변전소 → 타워)")
+leg(lambda x,y:f'<circle cx="{x+12}" cy="{y}" r="9" fill="#6f8f4e"/>',"가로수·공원 나무 (시야 가림)")
+leg(lambda x,y:f'<rect x="{x}" y="{y-4}" width="28" height="8" fill="#c9a27a"/>',"지상 난방 배관 (허리 높이 엄폐물)")
+leg(lambda x,y:f'<rect x="{x+4}" y="{y-6}" width="20" height="12" fill="#7d5a48"/>',"버려진 차·매점·정류장")
 y+=20
-notes=["구성 (소련식 위성도시)","큰 블록마다 패널 아파트가 넓은 안뜰을 두르고","안뜰 안에 학교·유치원, 한가운데 광장과 문화궁전","가장자리에 차고 단지와 개인주택지","","핵심 흐름","1. 광장 지하로 내려가 변전소를 복구","2. 타워 엘리베이터가 움직이고 옥상 문이 열림","3. 위층일수록 좋은 상자, 광신도도 더 많음","4. 옥상 헬기장으로 탈출","","높이","중앙 타워 12층 · 호텔 6층 · 병원 5층","9층·5층 패널 아파트 · 학교 3층 · 주택 1~2층","","적 배치 (초안)","광신도: 중앙 타워, 병원, 경기장 제단","밴딧: 차고 단지, 주택지, 백화점, 역","변이체: 광장 지하 변전소","","트랜짓","철도 터널 ↔ 강변 발전소 철도 터널","보상은 별도 스레드에서 정함"]
+notes=["구성 (소련식 위성도시)","큰 블록마다 패널 아파트가 넓은 안뜰을 두르고","안뜰 안에 학교·유치원, 한가운데 광장과 문화궁전","가장자리에 차고 단지와 개인주택지","블록 사이: 가로수 길, 난방 배관, 버려진 차,","매점·정류장, 공원 숲, 시장 가판대로 이어짐","","핵심 흐름","1. 광장 지하로 내려가 변전소를 복구","2. 타워 엘리베이터가 움직이고 옥상 문이 열림","3. 위층일수록 좋은 상자, 광신도도 더 많음","4. 옥상 헬기장으로 탈출","","높이","중앙 타워 12층 · 호텔 6층 · 병원 5층","9층·5층 패널 아파트 · 학교 3층 · 주택 1~2층","","적 배치 (초안)","광신도: 중앙 타워, 병원, 경기장 제단","밴딧: 차고 단지, 주택지, 백화점, 역","변이체: 광장 지하 변전소","","트랜짓","철도 터널 ↔ 강변 발전소 철도 터널","보상은 별도 스레드에서 정함"]
 for t in notes:
   if t in ("구성 (소련식 위성도시)","핵심 흐름","높이","적 배치 (초안)","트랜짓"): o.append(f'<text x="{LX}" y="{y}" font-size="30" fill="#222">{t}</text>'); y+=46
   else: o.append(f'<text x="{LX}" y="{y}" font-size="23" fill="#333">{t}</text>'); y+=38
@@ -143,7 +204,8 @@ open('/tmp/mapimg/layout.svg','w').write("\n".join(o))
 # ---------- isometric
 FH=3.0
 items=[]
-for b in B+old: items.append(b)
+for b in B+old+SMALL: items.append(b)
+for (x,z) in TREES: items.append(("나무",x,z,x,z,0,"",""," "))
 W2,H2=3200,2200
 ang=math.radians(30); sc=3.4; cx0=1560; cy0=1230
 def iso(x,z,y=0):
@@ -166,7 +228,7 @@ q.append(poly([iso(200,-200),iso(200,200),iso(200,200,-6),iso(200,-200,-6)],"#9e
 q.append(poly(g,"#dcd5c2","#888",2))
 def flat(x0,z0,x1,z1,fill,op=1,stroke="none"):
   q.append(poly([iso(x0,z0),iso(x1,z0),iso(x1,z1),iso(x0,z1)],fill,stroke,2,op))
-flat(*RAD[0],"#e8cf86",0.8); flat(*FIELD,"#b9c48f"); flat(*SQUARE,"#e6e1d6")
+flat(*RAD[0],"#e8cf86",0.8); flat(*PARK,"#c2cc9e"); flat(*MARKET,"#d9cfb9"); flat(*FIELD,"#b9c48f"); flat(*SQUARE,"#e6e1d6")
 for c in COURT: flat(*c,"#c9d0a6")
 for p in plots: flat(*p,"#cfd3a8")
 for r in ROADS: flat(*r,"#a39b8c")
@@ -191,7 +253,12 @@ def box(x0,z0,x1,z1,h,c):
       a=iso(x1,z0,k*FH);b=iso(x1,z1,k*FH); q.append(f'<line x1="{a[0]:.1f}" y1="{a[1]:.1f}" x2="{b[0]:.1f}" y2="{b[1]:.1f}" stroke="#0002" stroke-width="1.2"/>')
 # which faces visible: v increases with x+z, so screen-down is SE. Viewer from the bottom = SE?? adjust: use (x+z) depth
 blist=sorted(items,key=lambda b:(b[3]+b[4]))
-for b in blist: box(b[1],b[2],b[3],b[4],b[5]*FH,b[6])
+for b in blist:
+  if b[0]=="나무":
+    t=iso(b[1],b[2],0); c=iso(b[1],b[2],5.5)
+    q.append(f'<line x1="{t[0]:.1f}" y1="{t[1]:.1f}" x2="{c[0]:.1f}" y2="{c[1]:.1f}" stroke="#6b5a45" stroke-width="2"/>')
+    q.append(f'<ellipse cx="{c[0]:.1f}" cy="{c[1]:.1f}" rx="7" ry="9" fill="#6f8f4e" stroke="#4d6a33" stroke-width="1"/>')
+  else: box(b[1],b[2],b[3],b[4],b[5]*FH,b[6])
 # plant beyond
 labels=[]
 for b in B:
@@ -200,6 +267,8 @@ labels.append((-146,20,10,"개인주택지","밴딧"))
 labels.append((-146,150,8,"차고 단지","밴딧 · 좁은 통로"))
 labels.append((-140,-140,20,"1구역 (마이크로라이온)","패널 아파트 · 안뜰 · 학교"))
 labels.append((119,-10,2,"경기장 · 낙진 제단","광신도"))
+labels.append((18,-140,8,"자작나무 공원","숲 · 시야 가림"))
+labels.append((-41,126,4,"시장 가판대",""))
 labels.append((0,10,1,"광장 지하 변전소","어둠 · 변이체"))
 labels.append((124,143,30,"2구역 (마이크로라이온)","9층 패널 아파트 · 안뜰 · 유치원"))
 def tag(x,z,y,t,s,col="#222"):

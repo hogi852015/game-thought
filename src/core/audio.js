@@ -194,6 +194,35 @@ export function startLoop(kind, pos) {
     const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 160; f.Q.value = 0.8;
     n.connect(f); f.connect(g); n.start(); nodes.push(n);
     const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 38; const og = ctx.createGain(); og.gain.value = 0.3; o.connect(og); og.connect(g); o.start(); nodes.push(o);
+  } else if (kind === 'engine' || kind === 'outboard') {
+    // 디젤 공회전(트럭) / 선외기(보트): 낮은 웅웅 + 실린더 박자로 떨리는 소리
+    const boat = kind === 'outboard';
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = boat ? 62 : 31;
+    const o2 = ctx.createOscillator(); o2.type = 'square'; o2.frequency.value = boat ? 124.5 : 62.3;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = boat ? 700 : 420;
+    const chug = ctx.createGain(); chug.gain.value = 0.55;
+    const lfo = ctx.createOscillator(); lfo.type = 'triangle'; lfo.frequency.value = boat ? 14 : 9.5;
+    const lg = ctx.createGain(); lg.gain.value = 0.4; lfo.connect(lg); lg.connect(chug.gain);
+    const o2g = ctx.createGain(); o2g.gain.value = 0.25; o2.connect(o2g); o2g.connect(f);
+    o.connect(f); f.connect(chug); chug.connect(g);
+    const n = ctx.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+    const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = boat ? 900 : 240; nf.Q.value = 0.9;
+    const ng = ctx.createGain(); ng.gain.value = 0.35; n.connect(nf); nf.connect(ng); ng.connect(chug);
+    o.start(); o2.start(); lfo.start(); n.start(); nodes.push(o, o2, lfo, n);
+  } else if (kind === 'flare') {
+    // 신호 플레어: 쉭 하고 타는 소리, 불규칙하게 탁탁 튄다
+    const n = ctx.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1800;
+    const fl = ctx.createGain(); fl.gain.value = 0.6;
+    const lfo = ctx.createOscillator(); lfo.type = 'sawtooth'; lfo.frequency.value = 5.3;
+    const lg = ctx.createGain(); lg.gain.value = 0.3; lfo.connect(lg); lg.connect(fl.gain);
+    n.connect(f); f.connect(fl); fl.connect(g); n.start(); lfo.start(); nodes.push(n, lfo);
+  } else if (kind === 'lift') {
+    // 화물 엘리베이터 모터: 낮은 웅 소리 + 가는 고음
+    for (const [fq, a, ty] of [[100, 0.35, 'sawtooth'], [200, 0.12, 'sine'], [1240, 0.025, 'sine']]) {
+      const o = ctx.createOscillator(); o.type = ty; o.frequency.value = fq;
+      const og = ctx.createGain(); og.gain.value = a; o.connect(og); og.connect(g); o.start(); nodes.push(o);
+    }
   } else if (kind === 'wind') {
     const n = ctx.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
     const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;

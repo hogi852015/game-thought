@@ -72,6 +72,8 @@ export class Raid {
     for (const g of carryGrids(this.loadout, { includeSecure: true })) for (const o of g.items) if (o.rounds) o.known = true;
     this.loops = { wind: startLoop('wind', null) };
     this.loops.wind.setGain(0.25);
+    // 탈출구 소리(트럭 공회전·플레어·보트). 엘리베이터 모터는 전기가 들어오면 켠다
+    this.extractLoops = this.world.extractSounds.map((s) => ({ s, loop: s.needsPower ? null : startLoop(s.kind, s.pos) }));
     this.genSoundT = 0;
     this.extractT = 0; this.extractId = null;
     this.ambientK = 1;
@@ -311,6 +313,8 @@ export class Raid {
     const gen = this.interactables.find((i) => i.kind === 'generator');
     this.loops.generator = startLoop('generator', [gen.pos[0], 1, gen.pos[2]]);
     this.world.generatorLamp.material.emissive.set('#40ff40');
+    this.world.setPower(true);
+    for (const x of this.extractLoops) if (x.s.needsPower && !x.loop) x.loop = startLoop(x.s.kind, x.s.pos);
     // 조명이 차례로 들어온다
     this.world.lights.forEach((l, i) => { l.delay = 0.6 + i * 0.35; });
     this.hud.bigNote('발전기 가동 — 발전소에 전기가 들어왔다');
@@ -381,6 +385,7 @@ export class Raid {
     this.hud.update(this, dt);
   }
   updateMapState(dt) {
+    for (const { s, loop } of this.extractLoops) loop?.setGain(loopGainFor(s.pos, s.radius) * s.gain * (s.boost ? s.boost() : 1));
     for (const l of this.world.lights) {
       if (!this.power) continue;
       if (l.delay > 0) { l.delay -= dt; if (l.delay <= 0) { l.light.intensity = l.group === 'bridge' ? 18 : 22; l.mat.emissive.set('#ffd9a0'); playUI('click', l.light.position.toArray()); } }
@@ -388,7 +393,6 @@ export class Raid {
     if (this.power) {
       this.genSoundT -= dt;
       if (this.genSoundT <= 0) { const g = this.interactables.find((i) => i.kind === 'generator'); this.emitSound(g.pos, BAL.sounds.generator, 'machine', null); this.genSoundT = 5; }
-      if (this.world.elevatorLight) this.world.elevatorLight.material.emissive.set('#30ff60');
       const g = this.loops.generator; if (g) g.setGain(loopGainFor(g.pos ?? [0, 0, 0], 80) * 0.5);
     }
     if (this.bridge === 'lowering') {
@@ -431,6 +435,7 @@ export class Raid {
     if (this.ended) return;
     this.ended = true;
     for (const l of Object.values(this.loops)) l?.stop?.();
+    for (const x of this.extractLoops) x.loop?.stop();
     const p = this.player;
     this.weapons.stopLoading?.(false);
     this.app.onRaidEnd({ result, detail, kills: this.kills, time: this.time, dose: p.dose, body: p.body, events: this.events });

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CONTAINER_SIZES } from './mapgeom.js';
+import { buildExtracts } from './extracts.js';
 
 const MAT_COLORS = {
   concrete: '#85847c', brick: '#7b4c3c', metal: '#5c6266', plaster: '#a39e90', wood: '#6b5236', rust: '#6b4530',
@@ -263,8 +264,14 @@ export function buildWorld(scene, map, boxes, terrain = null) {
     world.containerMeshes.push(m);
   });
 
+  // 탈출구 표시(트럭·터널·엘리베이터·보트)
+  const extracts = buildExtracts(scene, map, terrain);
+  world.extractSounds = extracts.sounds;
+  world.setPower = (on) => extracts.setPower(on);
+
   // 상호작용 물체
   for (const it of map.interactables) {
+    if (extracts.panels.has(it.id)) continue; // 엘리베이터 문은 탈출구 표시가 그린다
     const [w, h, d] = it.size;
     const grp = new THREE.Group(); grp.position.set(it.pos[0], it.pos[1], it.pos[2]);
     if (it.kind === 'generator') {
@@ -284,12 +291,6 @@ export function buildWorld(scene, map, boxes, terrain = null) {
       const lever = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.4, 0.06), new THREE.MeshStandardMaterial({ color: '#b02a1a' }));
       lever.position.set(w * 0.3, h + 0.15, 0); grp.add(lever);
       world.consoleScreen = scr; world.consoleLever = lever;
-    } else if (it.kind === 'elevator') {
-      const door = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: '#6c6f70', metalness: 0.4, roughness: 0.5 }));
-      door.position.y = h / 2; grp.add(door);
-      const light = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), new THREE.MeshStandardMaterial({ color: '#300', emissive: '#000' }));
-      light.position.set(w / 2 + 0.3, 2.2, 0.3); grp.add(light);
-      world.elevatorLight = light;
     }
     grp.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(grp);
@@ -350,13 +351,6 @@ export function buildWorld(scene, map, boxes, terrain = null) {
   };
   world.setBridge(0);
 
-  // 탈출구 표지판
-  for (const e of map.extracts) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.4, 0.12), new THREE.MeshStandardMaterial({ color: '#333' }));
-    post.position.set(e.pos[0] + e.radius * 0.6, 1.2, e.pos[1]); scene.add(post);
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshBasicMaterial({ map: textSprite(e.name), side: THREE.DoubleSide }));
-    sign.position.set(e.pos[0] + e.radius * 0.6, 2.3, e.pos[1]); sign.rotation.y = Math.PI / 2; scene.add(sign);
-  }
   // 찢긴 시체(변이체 예고 흔적)
   const goreMat = new THREE.MeshStandardMaterial({ color: '#3a1a14', roughness: 0.6 });
   for (const [x, z] of map.corpses || []) {
@@ -369,6 +363,7 @@ export function buildWorld(scene, map, boxes, terrain = null) {
   let t = 0;
   world.update = (dt, playerPos) => {
     t += dt;
+    extracts.update(dt);
     // 물결
     const p = water.geometry.attributes.position;
     for (let i = 0; i < p.count; i += 3) p.setZ(i, Math.sin(t * 1.3 + p.getY(i) * 0.15 + p.getX(i) * 0.3) * 0.04);

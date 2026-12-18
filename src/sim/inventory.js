@@ -168,7 +168,8 @@ export function slotAccepts(slot, inst) {
 
 /** 보안 컨테이너에 넣을 수 있는가: 총기와 방어구, 큰 장비는 안 된다. */
 export function secureAccepts(inst) {
-  const t = ITEMS[inst.id].type;
+  const def = ITEMS[inst.id], t = def.type;
+  if (def.noSecure) return false; // 발전소 대형 퓨즈 같은 맵 진행 물건
   return !['weapon', 'armor', 'helmet', 'rig', 'backpack', 'suit'].includes(t);
 }
 

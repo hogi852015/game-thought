@@ -85,7 +85,7 @@ export class CollisionWorld {
       }
     }
     // 수직: 발밑 가장 높은 바닥
-    let ground = state.groundBase ?? 0;
+    let ground = state.groundBase ?? (this.terrain ? -1e3 : 0);
     if (this.terrain) ground = Math.max(ground, this.terrain.height(pos[0], pos[2]));
     for (const b of near) {
       if (!b.move) continue;

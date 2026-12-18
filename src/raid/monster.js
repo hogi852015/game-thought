@@ -53,7 +53,7 @@ export class Monster {
     this.recentDamage = this.recentDamage.filter(([t]) => raid.time - t < M.retreatWindow);
     let speed = 0, goal = null;
     const d = this.distToPlayer();
-    const canSee = d < (raid.inDark(pl.pos[0], pl.pos[2]) && !pl.flashlight ? 18 : 35) && raid.col.lineClear([this.pos[0], this.pos[1] + 1.5, this.pos[2]], pl.eye());
+    const canSee = d < (raid.inDark(pl.pos[0], pl.pos[2], pl.pos[1]) && !pl.flashlight ? 18 : 35) && raid.col.lineClear([this.pos[0], this.pos[1] + 1.5, this.pos[2]], pl.eye());
     switch (this.state) {
       case 'dormant': {
         this.dormantT -= dt;

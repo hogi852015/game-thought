@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test tests/*.test.js",
-    "check-map": "node scripts/check-map.js",
+    "check-map": "node scripts/check-map.js && node scripts/check-map-satellite.js",
+    "gen-maps": "node scripts/mapgen/satellite_town.mjs",
     "ttk": "node scripts/ttk-table.js"
   },
   "dependencies": {

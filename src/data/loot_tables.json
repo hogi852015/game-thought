@@ -16,6 +16,8 @@
 
     "desk":        { "name": "책상",        "size": [4, 3], "search": "medium", "rolls": [1, 3], "entries": [["cigarettes",3,1,1],["gold_chain",2,1,1],["fuse",2,1,1],["battery",1,1,1],["painkiller",2,1,1],["ammo_9_fmj",2,8,20],["key_house7",2,1,1],["key_wh_office",2,1,1],["key_plant_office",1,1,1],["key_control_back",1,1,1]] },
     "safe":        { "name": "금고",        "size": [4, 3], "search": "medium", "rolls": [2, 3], "entries": [["lab_drive",4,1,1],["gold_chain",3,1,2],["gpu",2,1,1],["fallout_sample",3,1,1],["antirad",2,1,1],["key_armory",1,1,1]] },
+    "fuse_box":    { "name": "퓨즈함", "size": [2, 2], "search": "medium", "rolls": [1, 1], "entries": [["plant_fuse",1,1,1]] },
+    "body_cultist": { "name": "광신도 시체", "size": [5, 4], "search": "medium", "rolls": [1, 2], "entries": [["iodine",3,1,1],["bandage",3,1,1],["cigarettes",2,1,1],["filter",2,1,1],["ammo_12_buck",2,4,10],["ammo_762_ps",1,6,15],["gold_chain",1,1,1],["painkiller",1,1,1]] },
 
     "body_bandit": { "name": "밴딧 시체", "size": [5, 4], "search": "medium", "rolls": [0, 2], "entries": [["cigarettes",3,1,1],["bandage",3,1,1],["canned_food",2,1,1],["ammo_9_fmj",2,6,15],["ammo_54r_lps",1,4,10],["mag_ks30",1,1,1],["gold_chain",1,1,1],["painkiller",1,1,1],["key_house3",1,1,1],["key_house6",1,1,1],["key_house7",1,1,1],["key_wh_office",1,1,1]] },
     "body_cleaner":{ "name": "청소부 시체", "size": [5, 4], "search": "medium", "rolls": [1, 2], "entries": [["medkit",2,1,1],["tourniquet",2,1,1],["ammo_762_bp",2,15,30],["ammo_54r_ap",1,5,15],["lab_drive",1,1,1],["antirad",1,1,1],["key_control_back",1,1,1],["key_armory",1,1,1],["key_lab_safe",1,1,1]] },

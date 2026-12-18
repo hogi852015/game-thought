@@ -2,44 +2,62 @@ import json, math
 FONT="'WenQuanYi Zen Hei', sans-serif"
 # ---- map data (x east, z south, meters, bounds -200..200)
 B=[ # name, x0,z0,x1,z1, floors, color, label, sub
- ("역사",-100,-165,-78,-135,1,"#b9a58a","위성도시역","밴딧"),
- ("학교 본관",-30,-188,60,-170,3,"#c9b37a","중학교 (3층)","광신도 일부"),
- ("학교 서관",-30,-170,-14,-140,3,"#c9b37a","",""),
- ("학교 동관",44,-170,60,-140,3,"#c9b37a","",""),
- ("체육관",70,-185,98,-160,2,"#bfa86f","체육관",""),
- ("병원",105,-150,160,-95,5,"#d8d8d0","병원 (5층)","광신도 · 의약품"),
- ("방사선과",160,-140,182,-112,1,"#e0c070","방사선과","오염 · 고급 루트"),
- ("101동",-62,-42,-14,-30,6,"#a9b7c8","101동",""),
- ("102동",-62,2,-14,14,6,"#a9b7c8","102동",""),
- ("중앙 타워",18,-34,44,-8,12,"#7f93ad","중앙 타워 (12층)","광신도 본거지"),
- ("103동",76,-42,124,-30,6,"#a9b7c8","103동",""),
- ("104동",76,2,124,14,6,"#a9b7c8","104동",""),
- ("관리동",20,10,44,24,1,"#a9b7c8","",""),
- ("쇼핑센터",-30,112,82,160,2,"#c98f8a","쇼핑센터 (2층)","밴딧 · 상점 루트"),
- ("주유소",150,40,172,58,1,"#b5b5aa","주유소",""),
+ ("역사",-48,-160,-26,-132,1,"#b9a58a","위성도시역","밴딧"),
+ # 북서 1구역(마이크로라이온): 5층 패널 아파트가 안뜰을 두름 + 9층 + 학교·유치원
+ ("1-1동",-188,-188,-104,-176,5,"#b7c0c8","5층 패널 아파트",""),
+ ("1-2동",-188,-102,-120,-90,5,"#b7c0c8","5층 패널 아파트",""),
+ ("1-3동",-200+2,-170,-186,-108,5,"#b7c0c8","",""),
+ ("1-4동",-100,-170,-86,-120,9,"#a3afbd","9층",""),
+ ("학교",-170,-160,-120,-146,3,"#c9b37a","학교 (3층)","광신도 일부"),
+ ("학교 별관",-170,-146,-158,-128,3,"#c9b37a","",""),
+ ("유치원",-150,-124,-128,-110,2,"#d6b98e","유치원",""),
+ # 중심부: 광장 + 문화궁전 + 호텔 + 중앙 타워 + 백화점
+ ("문화궁전",-28,-58,40,-42,2,"#d5cbb5","문화궁전 (2층)",""),
+ ("호텔",-46,-34,-30,8,6,"#c2b8a6","호텔 (6층)",""),
+ ("중앙 타워",36,-26,54,-6,12,"#7f93ad","중앙 타워 (12층)","광신도 본거지"),
+ ("백화점",-24,30,40,46,2,"#c98f8a","백화점 (2층)","밴딧 · 상점 루트"),
+ # 북동: 병원 단지
+ ("병원",100,-180,150,-150,5,"#d8d8d0","병원 (5층)","광신도 · 의약품"),
+ ("병원 별관",100,-150,114,-118,3,"#d8d8d0","",""),
+ ("방사선과",150,-176,168,-156,1,"#e0c070","방사선과","오염 · 고급 루트"),
+ # 동쪽: 경기장
+ ("관중석",88,-52,150,-44,2,"#bdb3a0","",""),
+ # 남동 2구역: 9층 슬래브 + 5층 + 유치원
+ ("2-1동",88,96,160,108,9,"#a3afbd","9층 패널 아파트",""),
+ ("2-2동",88,178,160,190,9,"#a3afbd","9층 패널 아파트",""),
+ ("2-3동",88,116,100,170,5,"#b7c0c8","",""),
+ ("유치원2",118,128,142,150,2,"#d6b98e","유치원",""),
+ ("주유소",-4,150,18,166,1,"#b5b5aa","주유소",""),
 ]
-# old town alleys grid
+# 남서: 차고 단지 (등을 맞댄 차고 열, 사이 통로 6~7m)
+garages=[]
+for i,z in enumerate([104,123,142,161,180]):
+  x=-188
+  while x<-104:
+    garages.append(("차고",x,z,x+4,z+12,1,"#9a8e80","",""))
+    x+=4.2
+# 서쪽: 개인주택지 (울타리 친 텃밭 + 1~2층 집)
+houses=[]; plots=[]
 import random
-random.seed(4)
-old=[]
-x=-188
-while x<-100:
-  w=random.choice([9,10,12]); z=-70
-  while z<92:
-    d=random.choice([8,10,12])
-    if not (z< -40 and x>-130):
-      old.append(("빌라",x,z,x+w,z+d,random.choice([2,2,3,3,4]),"#b08f74","",""))
-    z+=d+random.choice([3.5,4,4])
-  x+=w+random.choice([3.5,4,5])
-ROADS=[(-200,66,200,76),(60,-200,70,200),(-200,-66,60,-58),(140,76,150,200),(-200,96,-30,104)]
-RAIL=(-126,-200,-112,-120)
-FIELD=(-30,-132,60,-80)
-EXTRACTS=[(31,-21,"옥상 헬기장","전력 필요 · 엘리베이터"),(145,196,"남쪽 톨게이트",""),(-198,150,"하천 배수관","어두움"),]
-TRANSIT=(-119,-196,"철도 터널 → 강변 발전소","트랜짓")
-SPAWNS=[(-198,-110,0),(-198,40,0),(-90,198,-90),(100,-198,90)]
-SUBST=(-4,28,58,62)  # underground substation footprint
-RAD=[(165,-200,200,200)]
-HEAPS=[(-75,40,9,"무너진 빌라 잔해"),(100,40,7,"잔해 더미"),(-55,-110,8,"흙더미"),(120,-60,6,"")]
+random.seed(11)
+for gz in range(-34,60,26):
+  for gx in range(-192,-100,23):
+    if random.random()<0.12: continue
+    plots.append((gx,gz,gx+20,gz+22))
+    hx=gx+random.choice([2,4,9]); hz=gz+random.choice([2,3])
+    houses.append(("집",hx,hz,hx+8,hz+8,random.choice([1,1,2]),"#a98a6c","",""))
+old=garages+houses
+ROADS=[(-200,-80,200,-70),(60,-200,72,200),(-200,68,200,78),(-98,-62,-88,200),(-200,88,-98,96),(72,-110,200,-102)]
+RAIL=(-66,-200,-54,-120)
+SQUARE=(-28,-36,58,26)
+FIELD=(88,-40,150,30)
+COURT=[(-184,-174,-104,-104),(102,110,158,176)]
+EXTRACTS=[(45,-16,"옥상 헬기장","전력 필요 · 엘리베이터"),(66,196,"남쪽 검문소",""),(-198,82,"하천 배수관","어두움"),]
+TRANSIT=(-60,-196,"철도 터널 → 강변 발전소","트랜짓")
+SPAWNS=[(-198,-30,0),(-198,150,0),(10,198,-90),(130,-198,90)]
+SUBST=(-20,-32,30,22)
+RAD=[(172,-200,200,200)]
+HEAPS=[(-70,-100,8,"흙더미"),(20,110,9,"무너진 패널 아파트 잔해"),(170,-60,6,"")]
 W,H=2600,1960
 S=3.0; OX=100; OY=190
 def P(x,z): return (OX+(x+200)*S, OY+(z+200)*S)
@@ -55,20 +73,26 @@ def text(x,z,t,size=26,fill="#222",anchor="middle",dy=0,weight="normal"):
   return f'<text x="{p[0]:.1f}" y="{p[1]+dy:.1f}" font-size="{size}" fill="{fill}" text-anchor="{anchor}" font-weight="{weight}" paint-order="stroke" stroke="#f4f1ea" stroke-width="5">{t}</text>'
 o.append(rect(-200,-200,200,200,"#dcd5c2","#555",6))
 for r in RAD: o.append(rect(*r,"#e8cf86",extra='opacity="0.75"'))
-o.append(rect(*FIELD,"#cdb98f","#a8915f",2))
-o.append(text(15,-100,"운동장",28,"#6d5a2e")); o.append(text(15,-88,"트인 곳 · 광신도 낙진 제단",20,"#6d5a2e"))
+for c in COURT: o.append(rect(*c,"#c9d0a6"))
+o.append(text(-130,-136,"안뜰 (놀이터·나무)",18,"#55602f"))
+o.append(rect(*SQUARE,"#e6e1d6","#b5ab98",2))
+o.append(text(8,-24,"중앙 광장",26,"#6a604e"))
+o.append(rect(*FIELD,"#b9c48f","#8a9a5f",2))
+o.append(text(119,8,"경기장",28,"#4d5a2a")); o.append(text(119,18,"트인 곳 · 광신도 낙진 제단",19,"#4d5a2a"))
 for r in ROADS: o.append(rect(*r,"#a39b8c"))
 o.append(rect(*RAIL,"#8a7f70"))
 for z in range(-198,-120,4):
-  a=P(-126,z);b=P(-112,z); o.append(f'<line x1="{a[0]}" y1="{a[1]}" x2="{b[0]}" y2="{b[1]}" stroke="#5b4a3a" stroke-width="3"/>')
+  a=P(RAIL[0],z);b=P(RAIL[2],z); o.append(f'<line x1="{a[0]}" y1="{a[1]}" x2="{b[0]}" y2="{b[1]}" stroke="#5b4a3a" stroke-width="3"/>')
 o.append(rect(*SUBST,"#3c4a63","#3c4a63",4,extra='opacity="0.25" stroke-dasharray="14 10"'))
-o.append(text(27,52,"지하 주차장 · 지하 변전소",22,"#2a3a58")); o.append(text(27,59,"(땅 밑) 어둠 · 변이체",19,"#2a3a58"))
+o.append(text(5,-2,"광장 지하 · 변전소",20,"#2a3a58")); o.append(text(5,4,"(땅 밑) 어둠 · 변이체",17,"#2a3a58"))
 for (x,z,r,n) in HEAPS:
   p=P(x,z); o.append(f'<ellipse cx="{p[0]}" cy="{p[1]}" rx="{r*S*1.3}" ry="{r*S}" fill="#a7987c" opacity="0.8"/>')
   if n: o.append(text(x,z+r+6,n,18,"#5b4c33"))
-for b in old: o.append(rect(*b[1:5],b[6],"#6b5442",1.5))
-o.append(text(-145,-82,"구시가지 골목 (2~4층 빌라·상가)",28,"#5a3e2a",weight="bold"))
-o.append(text(-145,112,"골목 폭 3.5~5m · 근접전 · 밴딧",21,"#5a3e2a"))
+for p in plots: o.append(rect(*p,"#cfd3a8","#8a7a55",1.5,extra='stroke-dasharray="5 4"'))
+for b in old: o.append(rect(*b[1:5],b[6],"#5e4d3d",1))
+o.append(text(-146,-44,"개인주택지 (울타리 텃밭 + 1~2층 집)",24,"#4f3a26",weight="bold"))
+o.append(text(-146,100,"차고 단지 (차고 열 사이 통로 6~7m)",24,"#4f3a26",weight="bold"))
+o.append(text(-146,200,"밴딧 · 근접전",20,"#4f3a26",dy=-6))
 for b in B:
   n,x0,z0,x1,z1,f,c,l,sub=b
   o.append(rect(x0,z0,x1,z1,c,"#333",2.5))
@@ -81,7 +105,8 @@ o.append(text(196,-185,"→ 원자력발전소",22,"#7a5a00",anchor="end"))
 o.append(text(182,180,"낙진 오염 띠",22,"#7a5a00",anchor="middle"))
 for (x,z,n,s) in EXTRACTS:
   p=P(x,z); o.append(f'<circle cx="{p[0]}" cy="{p[1]}" r="20" fill="#2e9e44" stroke="#fff" stroke-width="5"/>')
-  if n=="옥상 헬기장": n,s="중앙 타워 12층 · 옥상 헬기장","전력 필요 · 광신도 본거지"
+  if n=="옥상 헬기장":
+    o.append(text(57,-19,"중앙 타워 12층",21,"#145a22",anchor="start",weight="bold")); o.append(text(57,-12,"옥상 헬기장 탈출",19,"#145a22",anchor="start")); o.append(text(57,-6,"전력 필요",17,"#145a22",anchor="start")); continue
   o.append(text(x,z-9,n,21,"#145a22",weight="bold"))
   if s: o.append(text(x,z+12,s,17,"#145a22"))
 x,z,n,s=TRANSIT; p=P(x,z)
@@ -92,9 +117,9 @@ for (x,z,a) in SPAWNS:
   pts=[(p[0]+22*math.cos(r),p[1]+22*math.sin(r)),(p[0]+16*math.cos(r+2.4),p[1]+16*math.sin(r+2.4)),(p[0]+16*math.cos(r-2.4),p[1]+16*math.sin(r-2.4))]
   o.append('<polygon points="'+" ".join(f"{a:.1f},{b:.1f}" for a,b in pts)+'" fill="#2b6fd6"/>')
 # power line
-a=P(27,45);b=P(31,-21)
+a=P(28,-10);b=P(43,-16)
 o.append(f'<line x1="{a[0]}" y1="{a[1]}" x2="{b[0]}" y2="{b[1]}" stroke="#e2b400" stroke-width="5" stroke-dasharray="10 8"/>')
-o.append(text(36,20,"전력 →",18,"#806400",anchor="start"))
+
 # scale & north
 a=P(-195,200); o.append(f'<line x1="{a[0]}" y1="{a[1]+30}" x2="{a[0]+100*S}" y2="{a[1]+30}" stroke="#333" stroke-width="5"/><text x="{a[0]+150}" y="{a[1]+65}" font-size="22" text-anchor="middle">100m</text><text x="{P(200,0)[0]-10}" y="{a[1]+60}" font-size="24" text-anchor="end">N ↑</text>')
 # legend
@@ -108,9 +133,9 @@ leg(lambda x,y:f'<rect x="{x}" y="{y-14}" width="28" height="28" fill="#e8cf86"/
 leg(lambda x,y:f'<rect x="{x}" y="{y-14}" width="28" height="28" fill="#3c4a63" opacity="0.3" stroke="#3c4a63" stroke-dasharray="6 4" stroke-width="3"/>',"지하 공간")
 leg(lambda x,y:f'<line x1="{x}" y1="{y}" x2="{x+28}" y2="{y}" stroke="#e2b400" stroke-width="5" stroke-dasharray="8 6"/>',"전력 연결 (변전소 → 타워)")
 y+=20
-notes=["핵심 흐름","1. 지하 주차장으로 내려가 변전소를 복구","2. 타워 엘리베이터가 움직이고 옥상 문이 열림","3. 위층일수록 좋은 상자, 광신도도 더 많음","4. 옥상 헬기장으로 탈출","","높이","타워 12층 · 아파트 6층 · 병원 5층","학교 3층 · 쇼핑센터 2층 · 빌라 2~4층","","적 배치 (초안)","광신도: 중앙 타워, 병원, 운동장 제단","밴딧: 구시가지, 쇼핑센터, 역","변이체: 지하 주차장·변전소","","트랜짓","철도 터널 ↔ 강변 발전소 철도 터널","보상은 별도 스레드에서 정함"]
+notes=["구성 (소련식 위성도시)","큰 블록마다 패널 아파트가 넓은 안뜰을 두르고","안뜰 안에 학교·유치원, 한가운데 광장과 문화궁전","가장자리에 차고 단지와 개인주택지","","핵심 흐름","1. 광장 지하로 내려가 변전소를 복구","2. 타워 엘리베이터가 움직이고 옥상 문이 열림","3. 위층일수록 좋은 상자, 광신도도 더 많음","4. 옥상 헬기장으로 탈출","","높이","중앙 타워 12층 · 호텔 6층 · 병원 5층","9층·5층 패널 아파트 · 학교 3층 · 주택 1~2층","","적 배치 (초안)","광신도: 중앙 타워, 병원, 경기장 제단","밴딧: 차고 단지, 주택지, 백화점, 역","변이체: 광장 지하 변전소","","트랜짓","철도 터널 ↔ 강변 발전소 철도 터널","보상은 별도 스레드에서 정함"]
 for t in notes:
-  if t in ("핵심 흐름","높이","적 배치 (초안)","트랜짓"): o.append(f'<text x="{LX}" y="{y}" font-size="30" fill="#222">{t}</text>'); y+=46
+  if t in ("구성 (소련식 위성도시)","핵심 흐름","높이","적 배치 (초안)","트랜짓"): o.append(f'<text x="{LX}" y="{y}" font-size="30" fill="#222">{t}</text>'); y+=46
   else: o.append(f'<text x="{LX}" y="{y}" font-size="23" fill="#333">{t}</text>'); y+=38
 o.append('</svg>')
 open('/tmp/mapimg/layout.svg','w').write("\n".join(o))
@@ -141,7 +166,9 @@ q.append(poly([iso(200,-200),iso(200,200),iso(200,200,-6),iso(200,-200,-6)],"#9e
 q.append(poly(g,"#dcd5c2","#888",2))
 def flat(x0,z0,x1,z1,fill,op=1,stroke="none"):
   q.append(poly([iso(x0,z0),iso(x1,z0),iso(x1,z1),iso(x0,z1)],fill,stroke,2,op))
-flat(165,-200,200,200,"#e8cf86",0.8); flat(*FIELD,"#cdb98f")
+flat(*RAD[0],"#e8cf86",0.8); flat(*FIELD,"#b9c48f"); flat(*SQUARE,"#e6e1d6")
+for c in COURT: flat(*c,"#c9d0a6")
+for p in plots: flat(*p,"#cfd3a8")
 for r in ROADS: flat(*r,"#a39b8c")
 flat(*RAIL,"#8a7f70")
 flat(*SUBST,"#3c4a63",0.18,"#3c4a63")
@@ -168,10 +195,13 @@ for b in blist: box(b[1],b[2],b[3],b[4],b[5]*FH,b[6])
 # plant beyond
 labels=[]
 for b in B:
-  if b[7]: labels.append(((b[1]+b[3])/2,(b[2]+b[4])/2,b[5]*FH+4,b[7],b[8]))
-labels.append((-145,10,14,"구시가지 골목","밴딧 · 근접전"))
-labels.append((40,-90,2,"운동장 · 낙진 제단","광신도"))
-labels.append((27,45,1,"지하 변전소 (땅 밑)","어둠 · 변이체"))
+  if b[7] and "패널" not in b[7] and b[7]!="9층" and b[7]!="유치원": labels.append(((b[1]+b[3])/2,(b[2]+b[4])/2,b[5]*FH+4,b[7],b[8]))
+labels.append((-146,20,10,"개인주택지","밴딧"))
+labels.append((-146,150,8,"차고 단지","밴딧 · 좁은 통로"))
+labels.append((-140,-140,20,"1구역 (마이크로라이온)","패널 아파트 · 안뜰 · 학교"))
+labels.append((119,-10,2,"경기장 · 낙진 제단","광신도"))
+labels.append((0,10,1,"광장 지하 변전소","어둠 · 변이체"))
+labels.append((124,143,30,"2구역 (마이크로라이온)","9층 패널 아파트 · 안뜰 · 유치원"))
 def tag(x,z,y,t,s,col="#222"):
   p=iso(x,z,y); w=max(len(t),len(s)*0.8)*26+30; hh=44 if not s else 70
   q.append(f'<rect x="{p[0]-w/2:.0f}" y="{p[1]-hh:.0f}" width="{w:.0f}" height="{hh}" rx="6" fill="#ffffffe8" stroke="#bbb"/>')

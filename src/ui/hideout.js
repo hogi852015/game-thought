@@ -1,4 +1,4 @@
-// 은신처: 창고·장비, 상인 3명(사고팔기, 신뢰 레벨), 퀘스트, 의사 치료, 출격.
+// 은신처: 창고·장비(총 우클릭 → 개조), 상인 4명(사고팔기, 신뢰 레벨), 퀘스트, 의사 치료, 출격.
 import { ITEMS, WEAPONS, TRADERS, QUESTS, BAL, AMMO } from '../core/data.js';
 import { newItem, autoInsert, findItems, removeFrom, carryGrids, itemValue, makeGrid, place, canPlace } from '../sim/inventory.js';
 import { questState, acceptQuest, objectivesDone } from '../sim/quests.js';
@@ -6,6 +6,8 @@ import { traderLevel, saveProfile } from '../core/profile.js';
 import { Body, PART_IDS } from '../sim/body.js';
 import { playUI } from '../core/audio.js';
 import { scavKit, scavCooldownLeft } from '../sim/scav.js';
+import { modDesc } from './modUI.js';
+import { dropAt } from '../sim/ballistics.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const won = (n) => `₽${Math.round(n).toLocaleString()}`;
@@ -79,7 +81,7 @@ export class Hideout {
       const qty = d.stack ? Math.min(d.stack, 30) : 1;
       const row = el('div', 'good' + (lv < need ? ' locked' : ''));
       row.appendChild(el('span', 'g-name', `${d.name}${qty > 1 ? ` ×${qty}` : ''}`));
-      row.appendChild(el('span', 'g-meta', `${d.w}×${d.h} · ${d.weight}kg${AMMO[id] ? ` · 피해 ${AMMO[id].damage} 관통 ${AMMO[id].penetration}` : ''}${d.class ? ` · ${d.class}등급` : ''}`));
+      row.appendChild(el('span', 'g-meta', `${d.w}×${d.h} · ${d.weight}kg${AMMO[id] ? ` · 피해 ${AMMO[id].damage} 관통 ${AMMO[id].penetration} · 초속 ${AMMO[id].velocity}m/s · 100m 낙차 ${Math.round(dropAt(id, 100) * 100)}cm` : ''}${d.class ? ` · ${d.class}등급` : ''}${d.type === 'mod' ? ` · ${modDesc(id)}` : ''}`));
       const btn = el('button', null, lv < need ? `레벨 ${need}` : won(price));
       btn.disabled = lv < need || this.p.money < price;
       btn.onclick = () => this.buy(id, qty, price);
@@ -265,7 +267,8 @@ export class Hideout {
     if (warn.length) wrap.appendChild(el('div', 'warns', warn.map((x) => `⚠ ${x}`).join('<br>')));
     const keys = el('div', 'keys');
     keys.innerHTML = `<b>조작</b><br>WASD 이동 · Shift 달리기(정조준 중엔 숨참기) · C 앉기 · Space 점프 · Q/E 몸 기울이기(누르고 있기) · Z 좌수·우수 전환 · 마우스 조준, 우클릭 정조준, 좌클릭 사격<br>
-      R 재장전 (두 번 빠르게: 빠른 재장전, 빼낸 탄창은 바닥에) · V 탄창 확인 · B 약실 확인 · X 샷건 장전 탄 바꾸기<br>
+      R 재장전 (두 번 빠르게: 빠른 재장전, 빼낸 탄창은 바닥에) · V 탄창 확인 · B 약실 확인 · X 샷건·볼트 장전 탄 바꾸기 · N 영점 바꾸기(조준경)<br>
+      탄은 날아가는 동안 떨어지고 느려진다(탄약마다 다름). 총 우클릭 → 개조: 레이드 중엔 조준경·총구만 몇 초 걸려 바꾼다<br>
       1/2 무기 바꾸기 · F 상호작용(뒤지기, 발전기, 레버) · Tab 인벤토리 · H 빠른 치료 · T 손전등 · O 탈출구·시간 확인 · Esc 일시정지<br>
       삽탄: 인벤토리에서 탄을 탄창 위로 끌어 놓는다. 사격 버튼을 누르면 멈춘다.`;
     wrap.appendChild(keys);

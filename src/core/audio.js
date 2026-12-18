@@ -70,16 +70,22 @@ function tone(t0, dur, dest, { type = 'sine', freq = 440, freqEnd = null, gain =
 const distGain = (d, radius) => Math.max(0, 1 - d / radius) ** 1.6;
 
 /** 총성: 가까이는 둔탁한 쾅, 멀면 고음이 깎이고 메아리가 남는다. 실내면 울림. */
-export function playGunshot(kind, pos, { own = false, indoor = false, suppressedDist = 1 } = {}) {
+export function playGunshot(kind, pos, { own = false, indoor = false, suppressedDist = 1, suppressed = false } = {}) {
   if (!ctx) return;
   const d = own ? 0 : distOf(pos);
-  const radius = kind === 'pistol' ? 260 : 420;
-  const g = own ? 1 : distGain(d, radius);
+  // 소음기: 들리는 거리가 훨씬 짧고, 쾅 대신 둔탁한 '퉁'(고음이 깎인다)
+  const radius = (kind === 'pistol' ? 260 : 420) * (suppressed ? 0.4 : 1);
+  const g = (own ? 1 : distGain(d, radius)) * (suppressed ? 0.45 : 1);
   if (g <= 0.001) return;
   const t = ctx.currentTime + (own ? 0 : Math.min(d / 343, 1.2));
   const dest = out(own ? null : pos);
   const near = Math.max(0, 1 - d / 60);
   const body = kind === 'shotgun' ? 1.25 : kind === 'pistol' ? 0.7 : 1;
+  if (suppressed) {
+    noise(t, 0.12, dest, { type: 'lowpass', freq: 700 + 1600 * near, gain: 0.9 * g, decay: 0.08 });
+    noise(t, 0.03, dest, { type: 'bandpass', freq: 2400, gain: 0.25 * g * near });
+    return;
+  }
   noise(t, 0.35, dest, { type: 'lowpass', freq: 900 + 6000 * near, gain: 0.9 * g * body, decay: 0.12 + 0.2 * (1 - near) });
   tone(t, 0.18, dest, { type: 'sine', freq: kind === 'pistol' ? 140 : 95, freqEnd: 40, gain: 0.8 * g * near * body });
   noise(t, 0.05, dest, { type: 'highpass', freq: 3000, gain: 0.35 * g * near });

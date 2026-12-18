@@ -2,14 +2,17 @@
 import { ITEMS, WEAPONS, BAL } from '../core/data.js';
 import {
   canPlace, place, removeFrom, sizeOf, autoInsert, carryGrids, EQUIP_SLOTS, SLOT_NAMES, slotAccepts, secureAccepts,
-  gridAccepts, loadoutWeight, ammoFitsMag, newItem, weightOf, itemValue, magLevelText,
+  gridAccepts, loadoutWeight, ammoFitsMag, newItem, weightOf, itemValue, magLevelText, magFitsWeapon,
 } from '../sim/inventory.js';
+import { openModPanel, closeModPanel, statsSummary, modDesc } from './modUI.js';
+import { modFits, weaponSlots, canSwapInRaid } from '../sim/mods.js';
+import { MODS } from '../core/data.js';
 import { PART_IDS } from '../sim/body.js';
 import { playUI } from '../core/audio.js';
 
 const CELL = 46;
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const TYPE_COLORS = { weapon: '#3b3f36', ammo: '#5b4b2b', mag: '#3a3a3a', armor: '#34402f', helmet: '#34402f', rig: '#3d4a33', backpack: '#3d4a33', med: '#5a2e2e', rad: '#4f5a1f', quest: '#6a4a14', junk: '#45423b', valuable: '#5d4f1e', mask: '#2e3c40', suit: '#5a5a1f', filter: '#2e3c40' };
+const TYPE_COLORS = { weapon: '#3b3f36', ammo: '#5b4b2b', mag: '#3a3a3a', armor: '#34402f', helmet: '#34402f', rig: '#3d4a33', backpack: '#3d4a33', med: '#5a2e2e', rad: '#4f5a1f', quest: '#6a4a14', junk: '#45423b', valuable: '#5d4f1e', mask: '#2e3c40', suit: '#5a5a1f', filter: '#2e3c40', mod: '#36403f' };
 
 export class InventoryUI {
   constructor(root, app) {
@@ -38,7 +41,7 @@ export class InventoryUI {
   }
   closeInventory() {
     this.inventoryOpen = false; this.loot = null;
-    this.root.classList.remove('open'); this.closeMenu(); this.tip.style.display = 'none';
+    this.root.classList.remove('open'); this.closeMenu(); closeModPanel(); this.tip.style.display = 'none';
     if (this.drag) this.cancelDrag();
     if (this.mode === 'raid') this.app.input.lock();
   }
@@ -193,10 +196,14 @@ export class InventoryUI {
     if (d.type === 'mag') lines.push(this.inRaid() && !inst.known ? '남은 탄: 살펴봐야 안다 (우클릭 → 살펴보기)' : `탄 ${inst.rounds.length}/${d.capacity}${inst.rounds.length ? ' · 다음 탄: ' + ITEMS[inst.rounds[inst.rounds.length - 1]].short : ''}`);
     if (d.type === 'weapon') {
       const wd = WEAPONS[inst.id];
-      lines.push(`${wd.mode === 'auto' ? '자동' : wd.mode === 'pump' ? '펌프' : '반자동'} · 분당 ${wd.rpm}발 · 탄 ${wd.ammo.map((a) => ITEMS[a].short).join('/')}`);
-      if (!this.inRaid()) lines.push(wd.magItem ? `탄창: ${inst.mag ? `${inst.mag.rounds.length}/${ITEMS[inst.mag.id].capacity}` : '없음'} · 약실: ${inst.chamber ? ITEMS[inst.chamber].short : '비었음'}` : `관형 탄창 ${inst.tube.length}/${wd.mag} · 약실: ${inst.chamber ? ITEMS[inst.chamber].short : '비었음'}`);
+      lines.push(`${{ auto: '자동', pump: '펌프', bolt: '볼트액션', semi: '반자동' }[wd.mode]} · ${wd.mode === 'bolt' || wd.mode === 'pump' ? `한 발 장전 ${(60 / wd.rpm).toFixed(1)}초` : `분당 ${wd.rpm}발`} · 탄 ${wd.ammo.map((a) => ITEMS[a].short).join('/')}`);
+      const mods = Object.values(inst.mods || {}).filter(Boolean);
+      if (mods.length) lines.push(`부품: ${mods.map((m) => ITEMS[m.id].short).join(', ')}`);
+      lines.push(...statsSummary(inst).slice(0, 2), statsSummary(inst)[5]);
+      if (!this.inRaid()) lines.push(wd.magItem ? `탄창: ${inst.mag ? `${inst.mag.rounds.length}/${ITEMS[inst.mag.id].capacity}` : '없음'} · 약실: ${inst.chamber ? ITEMS[inst.chamber].short : '비었음'}` : `${wd.mode === 'bolt' ? '내장 탄창' : '관형 탄창'} ${inst.tube.length}/${wd.mag} · 약실: ${inst.chamber ? ITEMS[inst.chamber].short : '비었음'}`);
       else lines.push('남은 탄은 V(탄창 확인), B(약실 확인)로 본다');
     }
+    if (d.type === 'mod') lines.push(modDesc(inst.id), '총 위에 끌어다 놓거나 총 우클릭 → 개조');
     if (d.useTime) lines.push(`사용 ${d.useTime}초 (우클릭 → 사용)`);
     if (d.type === 'quest') lines.push('퀘스트 아이템');
     this.tip.innerHTML = lines.join('<br>');
@@ -339,7 +346,14 @@ export class InventoryUI {
       }
       return true;
     }
-    if (d.type === 'mag' && td.type === 'weapon' && WEAPONS[target.inst.id].magItem === inst.id) {
+    if (d.type === 'mod' && td.type === 'weapon') {
+      const slot = MODS[inst.id].slot;
+      if (!modFits(target.inst.id, slot, inst.id)) { this.note('이 총에 맞지 않는 부품'); return true; }
+      if (this.inRaid() && !canSwapInRaid(slot)) { this.note('이 부품은 은신처에서만 바꿀 수 있다'); return true; }
+      openModPanel(this, target.inst);
+      return true;
+    }
+    if (d.type === 'mag' && td.type === 'weapon' && magFitsWeapon(inst.id, target.inst.id)) {
       const w = target.inst;
       this.detach(inst, src);
       const old = w.mag; w.mag = inst;
@@ -348,6 +362,7 @@ export class InventoryUI {
       playUI('magIn'); this.render(); return true;
     }
     if (d.type === 'ammo' && td.type === 'weapon' && !WEAPONS[target.inst.id].magItem && !this.inRaid()) {
+      // 펌프 샷건 관형 탄창, 볼트액션 내장 탄창: 한 발씩 들어간다
       const w = target.inst, wd = WEAPONS[w.id];
       if (!wd.ammo.includes(inst.id)) { this.note('맞지 않는 탄'); return true; }
       while (inst.count > 0 && w.tube.length < wd.mag) { w.tube.push(inst.id); inst.count--; }
@@ -381,6 +396,7 @@ export class InventoryUI {
         else { const counts = {}; for (const r of inst.rounds) counts[r] = (counts[r] || 0) + 1; inst.rounds = []; for (const [id, c] of Object.entries(counts)) if (!autoInsert(this.allGrids(), newItem(id, { count: c }))) autoInsert([this.app.profile.stash], newItem(id, { count: c })); this.render(); }
       });
     }
+    if (d.type === 'weapon' && weaponSlots(inst.id).length) add('개조', () => openModPanel(this, inst));
     if (d.type === 'weapon' && inst.mag) add('탄창 빼기', () => { const m2 = inst.mag; inst.mag = null; if (!autoInsert(this.allGrids(), m2)) { inst.mag = m2; this.note('자리가 없다'); } playUI('magOut'); this.render(); });
     if (d.type === 'weapon' && !this.inRaid() && (inst.chamber || inst.tube?.length)) add('탄 모두 빼기', () => {
       const rs = [...(inst.tube || [])]; if (inst.chamber) rs.push(inst.chamber); inst.chamber = null; if (inst.tube) inst.tube = [];

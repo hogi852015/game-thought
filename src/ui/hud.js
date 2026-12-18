@@ -64,6 +64,13 @@ export class Hud {
     if (this.extractListT > 0 && (this.extractListT -= dt) <= 0) this.extractList.style.opacity = 0;
     this.vignette.style.opacity = Math.max(0, parseFloat(this.vignette.style.opacity || 0) - dt * 0.8);
     this.dmgDir.style.opacity = Math.max(0, parseFloat(this.dmgDir.style.opacity || 0) - dt * 0.7);
+    // 조준경: 4배율은 정조준이 거의 끝나면 조준경 화면(총 모델은 숨김), 점 조준경은 빨간 점
+    const ret = w.stats?.reticle;
+    const inScope = ret === 'scope' && w.adsT > 0.85;
+    if (!this.scopeEl) { this.scopeEl = document.getElementById('scope-overlay'); this.dotEl = document.getElementById('reddot'); }
+    this.scopeEl.style.display = inScope ? 'block' : 'none';
+    this.dotEl.style.display = ret === 'dot' && w.adsT > 0.6 ? 'block' : 'none';
+    w.gunPivot.visible = !inScope;
     // 제압: 화면 가장자리가 어두워진다
     this.suppressEl.style.opacity = String(Math.min(1, p.suppression * BAL.suppression.vignette));
     // 가운데 진행도: 삽탄(12/30) 또는 행동 진행

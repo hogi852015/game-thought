@@ -20,9 +20,11 @@ export function newItem(id, opts = {}) {
     inst.chamber = opts.chamber ?? null;
     if (w.magItem) inst.mag = opts.mag ?? null;
     else inst.tube = opts.tube ? [...opts.tube] : [];
+    inst.mods = opts.mods ?? {}; // 개조 칸 → 부품 인스턴스(부품도 mods 를 가질 수 있다)
   }
   if (def.durability) inst.dur = opts.dur ?? def.durability;
   if (def.type === 'mask') inst.filter = opts.filter ?? 0;
+  if (def.type === 'mod') inst.mods = {};
   return inst;
 }
 
@@ -97,6 +99,7 @@ export function weightOf(inst) {
   if (inst.grids) for (const g of inst.grids) for (const o of g.items) w += weightOf(o);
   if (inst.rounds) w += inst.rounds.length * 0.012;
   if (inst.mag) w += weightOf(inst.mag);
+  if (inst.mods) for (const m of Object.values(inst.mods)) if (m) w += weightOf(m);
   return w;
 }
 
@@ -183,6 +186,11 @@ export function magCapacity(mag) {
 export function ammoFitsMag(ammoId, mag) {
   return ITEMS[ammoId].caliber === ITEMS[mag.id].caliber;
 }
+/** 이 총에 끼울 수 있는 탄창인가 (기본 탄창 + 장탄창 등) */
+export function magFitsWeapon(magId, weaponId) {
+  const w = WEAPONS[weaponId];
+  return !!w.magItem && (w.mags || [w.magItem]).includes(magId);
+}
 export function ammoFitsWeapon(ammoId, weaponId) {
   return WEAPONS[weaponId].ammo.includes(ammoId);
 }
@@ -203,6 +211,7 @@ export function itemValue(inst) {
   if (inst.dur != null && d.durability) v *= 0.4 + 0.6 * (inst.dur / d.durability);
   if (inst.grids) for (const g of inst.grids) for (const o of g.items) v += itemValue(o);
   if (inst.mag) v += itemValue(inst.mag);
+  if (inst.mods) for (const m of Object.values(inst.mods)) if (m) v += itemValue(m);
   if (inst.rounds) for (const r of inst.rounds) v += ITEMS[r].price;
   if (inst.tube) for (const r of inst.tube) v += ITEMS[r].price;
   if (inst.chamber) v += ITEMS[inst.chamber].price;

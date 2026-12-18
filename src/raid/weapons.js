@@ -1,11 +1,14 @@
 // 총 다루기: 프레임과 무관한 발사 시계, 고정 반동 패턴, 원형 확산, 정조준 감도,
-// 탄창 아이템(통째 교체·빠른 재장전), 약실, 샷건 한 발씩 장전, 삽탄(1인칭 모션·진행도), 탄창/약실 확인.
+// 탄창 아이템(통째 교체·빠른 재장전), 약실, 샷건·볼트액션 한 발씩 장전, 삽탄(1인칭 모션·진행도), 탄창/약실 확인,
+// 개조 부품 수치(sim/mods.js), 영점(조준경이면 N으로 100/200/300m). 탄은 투사체로 날아간다(raid.shoot → sim/ballistics.js).
 import * as THREE from 'three';
 import { WEAPONS, AMMO, ITEMS, BAL } from '../core/data.js';
 import { carryGrids, findItems, removeFrom, autoInsert, newItem, magLevelText, ammoFitsMag } from '../sim/inventory.js';
 import { playGunshot, playUI } from '../core/audio.js';
 import { clamp, rand } from '../core/rng.js';
 import { swayAmplitude, swayShape } from '../sim/aim.js';
+import { weaponStats, nextZero } from '../sim/mods.js';
+import { zeroAngle } from '../sim/ballistics.js';
 
 const MAG = BAL.magazines;
 const deg = THREE.MathUtils.degToRad;
@@ -34,7 +37,14 @@ export class WeaponHandler {
     const cur = THREE.MathUtils.lerp(base, ads, this.adsT);
     return Math.tan(deg(cur) / 2) / Math.tan(deg(base) / 2);
   }
-  adsFovV() { return this.def ? this.def.adsFov : this.raid.baseFovV; }
+  /** 정조준 세로 시야각: 아이언사이트는 총 기본값, 조준경은 배율만큼 좁힌다(tan 기준) */
+  adsFovV() {
+    const d = this.def; if (!d) return this.raid.baseFovV;
+    const z = this.stats?.zoom || 1;
+    if (z <= 1.01) return d.adsFov;
+    const scoped = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(deg(this.raid.baseFovV) / 2) / z));
+    return Math.min(d.adsFov, scoped);
+  }
 
   // ---------- 매 프레임 ----------
   update(dt, input, uiOpen) {
@@ -48,6 +58,7 @@ export class WeaponHandler {
     }
     if (!w && this.raid.loadout.equip.primary) this.slot = 'primary';
     if (!this.inst && this.raid.loadout.equip.secondary) this.slot = 'secondary';
+    this.stats = this.inst ? weaponStats(this.inst) : null;
 
     // 삽탄 중: 사격 버튼을 누르면 멈추고 0.6초 동안 총을 든다
     if (this.loading) {
@@ -61,8 +72,8 @@ export class WeaponHandler {
     }
     const canAct = !this.loading && !this.busy && !p.action && w;
     // 정조준
-    this.ads = !uiOpen && input.isDown('Mouse2') && !this.loading && !p.sprinting && (!this.busy || this.busy.kind === 'pump') && !!w;
-    const adsTime = d ? d.adsTime : 0.2;
+    this.ads = !uiOpen && input.isDown('Mouse2') && !this.loading && !p.sprinting && !p.action?.lowerGun && (!this.busy || this.busy.kind === 'pump' || this.busy.kind === 'bolt') && !!w;
+    const adsTime = this.stats ? this.stats.adsTime : 0.2;
     this.adsT = clamp(this.adsT + (this.ads ? dt : -dt) / adsTime, 0, 1);
 
     if (!uiOpen && canAct) {
@@ -72,6 +83,7 @@ export class WeaponHandler {
       else if (input.wasPressed('KeyX') && d && !d.magItem) this.cycleShellPref();
       else if (input.wasPressed('KeyZ')) this.switchShoulder();
     }
+    if (!uiOpen && w && input.wasPressed('KeyN')) this.cycleZero();
     // 사격
     const trig = !uiOpen && input.isDown('Mouse0');
     if (!trig) this.triggerLatched = false;
@@ -93,6 +105,15 @@ export class WeaponHandler {
     this.slot = slot;
     this.rebuildGun();
     playUI('rustle');
+  }
+
+  /** N: 조준경이 있으면 영점 거리를 바꾼다(100 → 200 → 300m). 아이언사이트는 고정 */
+  cycleZero() {
+    const st = this.stats;
+    if (!st.zeroable) { this.raid.hud.note(`아이언사이트 영점 ${st.ironZero}m 고정 (조준경을 달면 바꿀 수 있다)`); return; }
+    const z = nextZero(this.inst);
+    playUI('click');
+    this.raid.hud.note(`영점 ${z}m`, 1.6);
   }
 
   tryFire(now) {
@@ -119,9 +140,11 @@ export class WeaponHandler {
     w.chamber = null;
     // 다음 탄 약실로
     if (d.magItem) { if (w.mag && w.mag.rounds.length) { w.chamber = w.mag.rounds.pop(); w.mag.known = false; } }
-    else if (w.tube.length) {
-      this.busy = { kind: 'pump', t: 0, dur: 60 / d.rpm, done: () => { if (!w.chamber && w.tube.length) w.chamber = w.tube.pop(); } };
-      setTimeout(() => playUI('pump'), 220);
+    else {
+      // 펌프·볼트: 손으로 다음 탄을 올린다(볼트는 노리쇠를 젖혔다 민다). 빈 탄피는 탄이 없어도 빼낸다
+      const kind = d.mode === 'bolt' ? 'bolt' : 'pump';
+      this.busy = { kind, t: 0, dur: 60 / d.rpm, done: () => { if (!w.chamber && w.tube.length) w.chamber = w.tube.pop(); } };
+      setTimeout(() => playUI(kind === 'bolt' ? 'rack' : 'pump'), kind === 'bolt' ? 260 : 220);
     }
     // 확산
     const moving = Math.min(1, p.speedNow / BAL.player.walkSpeed);
@@ -135,8 +158,10 @@ export class WeaponHandler {
     if (!p.moveState.onGround) spread += 3;
     // 반동 (고정 패턴)
     const pat = d.recoil[Math.min(this.shotIndex, d.recoil.length - 1)];
+    const st = this.stats;
     const rmul = (p.crouch > 0.5 ? 0.8 : 1) * (p.body.armFractured() ? 1.4 : 1);
-    this.recoilP += deg(pat[0]) * rmul; this.recoilY += deg(pat[1]) * rmul;
+    // 개머리판·손잡이·총구 부품은 같은 패턴을 작게(또는 크게) 만들 뿐이다
+    this.recoilP += deg(pat[0]) * rmul * st.recoilMul[0]; this.recoilY += deg(pat[1]) * rmul * st.recoilMul[1];
     this.kick = 1;
     this.shotIndex++;
     this.lastShot = raid.time;
@@ -145,13 +170,17 @@ export class WeaponHandler {
     const eye = p.eye();
     const cam = raid.camera;
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
+    // 영점: 총열을 조준선보다 살짝 위로 들어 zero m 에서 탄이 조준점으로 내려오게 한다(탄약·총열마다 각도가 다르다)
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+    const za = zeroAngle(ammoId, st.zero, st.velMul);
+    fwd.multiplyScalar(Math.cos(za)).addScaledVector(up, Math.sin(za)).normalize();
     for (let i = 0; i < (a.pellets || 1); i++) {
       const dir = discSpread(fwd, deg(spread + (a.pelletSpread || 0) * (a.pellets > 1 ? 1 : 0)), BAL.aim.centerBias);
-      raid.shoot({ origin: eye, dir: [dir.x, dir.y, dir.z], ammoId, falloff: d.falloff, shooter: 'player', tracer: i === 0 });
+      raid.shoot({ origin: eye, dir: [dir.x, dir.y, dir.z], ammoId, velMul: st.velMul, shooter: 'player', tracer: i === 0, weaponId: w.id, suppressed: st.suppressed });
     }
-    playGunshot(d.sound, null, { own: true, indoor: p.indoors() });
-    raid.emitSound(p.pos, d.soundRadius, 'gunshot', 'player');
-    raid.effects.muzzleFlash(this.muzzleWorld());
+    playGunshot(d.sound, null, { own: true, indoor: p.indoors(), suppressed: st.suppressed });
+    raid.emitSound(p.pos, st.soundRadius, 'gunshot', 'player');
+    if (!st.hideFlash) raid.effects.muzzleFlash(this.muzzleWorld());
   }
 
   // ---------- 재장전 ----------
@@ -166,7 +195,8 @@ export class WeaponHandler {
       return;
     }
     const grids = carryGrids(this.raid.loadout, { includeBackpack: false });
-    const cands = findItems(grids, (o) => o.id === d.magItem && o !== w.mag).sort((a, b) => b.inst.rounds.length - a.inst.rounds.length);
+    const fitsMag = d.mags || [d.magItem];
+    const cands = findItems(grids, (o) => fitsMag.includes(o.id) && o !== w.mag).sort((a, b) => b.inst.rounds.length - a.inst.rounds.length);
     if (!cands.length || !cands[0].inst.rounds.length) { this.raid.hud.note('조끼·주머니에 장전할 탄창이 없다'); return; }
     const { grid, inst: newMag } = cands[0];
     const rack = !w.chamber;
@@ -183,6 +213,7 @@ export class WeaponHandler {
           if (quick || !autoInsert(carryGrids(this.raid.loadout), old)) this.raid.dropOnGround(old, quick ? '빠른 재장전으로 탄창을 떨어뜨렸다' : '빼낸 탄창 넣을 자리가 없어 바닥에 떨어뜨렸다');
         }
         playUI('magIn');
+        if (old?.id !== newMag.id) this.rebuildGun(); // 장탄창 등 모양이 다른 탄창
         if (!w.chamber && w.mag.rounds.length) { w.chamber = w.mag.rounds.pop(); setTimeout(() => playUI('rack'), 120); }
         this.raid.ui.refresh();
       },
@@ -198,7 +229,7 @@ export class WeaponHandler {
     };
     const total = () => w.tube.length + (w.chamber ? 1 : 0);
     if (total() >= d.mag + 1 || w.tube.length >= d.mag) { this.raid.hud.note('더 넣을 자리가 없다'); return; }
-    if (!pickShell()) { this.raid.hud.note('샷건 탄이 없다'); return; }
+    if (!pickShell()) { this.raid.hud.note(d.mode === 'bolt' ? '맞는 소총탄이 없다' : '샷건 탄이 없다'); return; }
     const step = () => {
       const s = pickShell();
       if (!s || w.tube.length >= d.mag) { this.finishTube(); return; }
@@ -217,8 +248,9 @@ export class WeaponHandler {
     const w = this.inst;
     this.busy = null;
     if (!w.chamber && w.tube.length) {
-      this.busy = { kind: 'pump', t: 0, dur: 0.5, done: () => { if (!w.chamber && w.tube.length) w.chamber = w.tube.pop(); } };
-      playUI('pump');
+      const bolt = this.def.mode === 'bolt';
+      this.busy = { kind: bolt ? 'bolt' : 'pump', t: 0, dur: bolt ? 0.7 : 0.5, done: () => { if (!w.chamber && w.tube.length) w.chamber = w.tube.pop(); } };
+      playUI(bolt ? 'rack' : 'pump');
     }
   }
   cycleShellPref() {
@@ -234,7 +266,7 @@ export class WeaponHandler {
     this.busy = { kind: 'magcheck', t: 0, dur: MAG.checkSeconds, done: () => {
       let text;
       if (d.magItem) text = w.mag ? `탄창: ${magLevelText(w.mag.rounds.length, ITEMS[w.mag.id].capacity)}` : '탄창이 없다';
-      else text = `관형 탄창: ${magLevelText(w.tube.length, d.mag)}`;
+      else text = `${d.mode === 'bolt' ? '내장 탄창' : '관형 탄창'}: ${magLevelText(w.tube.length, d.mag)}`;
       this.raid.hud.bigNote(text);
     } };
     playUI('magOut');
@@ -343,15 +375,39 @@ export class WeaponHandler {
       const fore = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.06, 0.2), mat); fore.position.set(0, -0.045, -v.len * 0.45); p.add(fore);
     }
     if (d.magItem) {
-      const mh = d.magItem === 'mag_ak30' ? 0.18 : 0.1;
+      const magId = this.inst.mag?.id || d.magItem;
+      const ak = magId.startsWith('mag_ak'), long = ak || magId === 'mag_ks30';
+      const mh = magId === 'mag_ak45' ? 0.26 : long ? 0.18 : 0.1;
       const m = new THREE.Mesh(new THREE.BoxGeometry(0.03, mh, 0.06), dark);
-      m.position.set(0, -0.08 - mh / 2, d.magItem === 'mag_ak30' ? -0.12 : 0.01);
-      if (d.magItem === 'mag_ak30') m.rotation.x = -0.35;
+      m.position.set(0, -0.08 - mh / 2, long ? -0.12 : 0.01);
+      if (ak) m.rotation.x = -0.35;
       p.add(m); this.magMesh = m; this.magRest = m.position.clone();
     }
+    if (d.mode === 'bolt') {
+      const h = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.07, 6), dark);
+      h.rotation.z = Math.PI / 2; h.position.set(0.045, -0.03, -0.04); p.add(h); this.boltHandle = h;
+    } else this.boltHandle = null;
+    // 부품 모양: 조준경(배율이면 긴 통), 소음기(총구 앞 굵은 통), 개머리판·손잡이는 단순한 덩어리
+    const mods = this.inst.mods || {};
+    let muzzleZ = -v.len * 0.9;
+    if (mods.scope) {
+      const big = mods.scope.id === 'scope_4x';
+      const sc = new THREE.Mesh(big ? new THREE.CylinderGeometry(0.018, 0.018, 0.2, 10) : new THREE.BoxGeometry(0.03, 0.03, 0.05), dark);
+      if (big) sc.rotation.x = Math.PI / 2;
+      sc.position.set(0, big ? 0.028 : 0.022, big ? -v.len * 0.35 : -v.len * 0.3); p.add(sc);
+      sight.visible = false;
+    }
+    if (mods.muzzle) {
+      const sup = ITEMS[mods.muzzle.id].short.includes('소음기');
+      const len = sup ? 0.16 : 0.05;
+      const mz = new THREE.Mesh(new THREE.CylinderGeometry(sup ? 0.02 : 0.014, sup ? 0.02 : 0.014, len, 10), dark);
+      mz.rotation.x = Math.PI / 2; mz.position.set(0, -0.02, -v.len * 0.9 - len / 2); p.add(mz);
+      muzzleZ -= len;
+    }
+    if (mods.grip) { const g = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.07, 0.03), dark); g.position.set(0, -0.1, -v.len * 0.5); p.add(g); }
     const rh = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, 0.12), this.handMat); rh.position.set(0.01, -0.12, 0.05); p.add(rh);
     const lh = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.12), this.handMat); lh.position.set(-0.01, -0.08, v.len > 0.4 ? -v.len * 0.45 : -0.02); p.add(lh);
-    this.muzzleLocal = new THREE.Vector3(0, -0.02, -v.len * 0.9);
+    this.muzzleLocal = new THREE.Vector3(0, -0.02, muzzleZ);
     p.traverse((o) => { o.frustumCulled = false; });
   }
   muzzleWorld() {
@@ -378,10 +434,11 @@ export class WeaponHandler {
       else if (b.kind === 'magcheck') { rotZ += arc * 0.5; pos.x -= arc * 0.06; if (this.magMesh) { this.magMesh.position.y = this.magRest.y - arc * 0.08; this.magMesh.position.x = -arc * 0.05; } }
       else if (b.kind === 'chambercheck') { rotZ -= arc * 0.7; pos.x -= arc * 0.04; pos.z += arc * 0.05; }
       else if (b.kind === 'pump') { pos.z += arc * 0.035; }
+      else if (b.kind === 'bolt') { rotZ += arc * 0.25; pos.y -= arc * 0.02; if (this.boltHandle) this.boltHandle.position.z = -0.04 + arc * 0.08; }
       else if (b.kind === 'tubeLoad') { rotZ += 0.7; rotX += 0.3; pos.y -= 0.05; }
       else if (b.kind === 'shoulder') { lower = arc * 0.45; if (f >= 0.5) b.flip(); }
     } else if (this.magMesh) { this.magMesh.position.copy(this.magRest); }
-    if (this.loading) lower = 1;
+    if (this.loading || p.action?.lowerGun) lower = 1; // 삽탄·부품 교체 중엔 총을 내린다
     this.lower = (this.lower ?? 0) + (lower - (this.lower ?? 0)) * Math.min(1, dt * 10);
     pos.y -= this.lower * 0.5; pos.x += this.lower * 0.08; rotX -= this.lower * 0.9;
     // 좌수: 총 모델을 좌우로 뒤집고 위치·기울기도 거울처럼

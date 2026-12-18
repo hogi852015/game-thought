@@ -2765,7 +2765,7 @@
  "interactables": [
   {"id": "sluice_valve", "kind": "sluice", "name": "수문 밸브", "pos": [110.6, 0, -22.9], "size": [1.0, 1.4, 0.5], "holdSeconds": 6},
   {"id": "drain_tunnel", "kind": "transit", "name": "냉각수 배수 터널", "to": "satellite", "arrive": "b2_drain", "pos": [115.6, 0, -29], "size": [0.3, 2.6, 3.2], "noBox": true, "gate": "sluice_gate"},
-  {"id": "send_box", "kind": "send_box", "name": "전송칸", "pos": [114.6, 0, -33.8], "size": [0.9, 0.9, 0.7]},
+  {"id": "send_box", "kind": "send_box", "name": "전송칸", "pos": [114.2, 0, -25.6], "size": [0.9, 0.9, 0.7]},
   {
    "id": "generator",
    "kind": "generator",

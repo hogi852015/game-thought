@@ -74,7 +74,7 @@ const bld = (id, name, x0, z0, x1, z1, h, mat, doors, walls = [], color) => buil
 bld('station', '위성도시역', -48, -160, -26, -132, 6, 'brick', [{ side: 'w', at: 8, w: 3, h: 3 }, { side: 'w', at: 20, w: 3, h: 3 }, { side: 'e', at: 14, w: 2.4, h: 2.7 }, { side: 's', at: 11, w: 2.4, h: 2.7 }],
   [{ x0: -48, z0: -146, x1: -36, z1: -146, doors: [{ at: 6, w: 1.4, h: 2.2 }] }, { x0: -36, z0: -160, x1: -36, z1: -146, doors: [{ at: 7, w: 1.2, h: 2.2 }] }]);
 bld('gym', '학교 체육관', -170, -144, -156, -128, 7, 'brick', [{ side: 'n', at: 7, w: 2.4, h: 2.7 }, { side: 'e', at: 8, w: 2.4, h: 2.7 }]);
-bld('kinder1', '유치원', -150, -124, -128, -110, 3.4, 'plaster', [{ side: 'n', at: 11, w: 1.6, h: 2.3 }, { side: 's', at: 5, w: 1.6, h: 2.3 }],
+bld('kinder1', '유치원', -150, -124, -128, -110, 3.4, 'plaster', [{ side: 'n', at: 15, w: 1.6, h: 2.3 }, { side: 's', at: 5, w: 1.6, h: 2.3 }],
   [{ x0: -139, z0: -124, x1: -139, z1: -110, doors: [{ at: 7, w: 1.2, h: 2.2 }] }]);
 bld('kinder2', '유치원', 118, 128, 142, 150, 3.4, 'plaster', [{ side: 'w', at: 11, w: 1.6, h: 2.3 }, { side: 'e', at: 6, w: 1.6, h: 2.3 }],
   [{ x0: 130, z0: 128, x1: 130, z1: 150, doors: [{ at: 15, w: 1.2, h: 2.2 }] }]);
@@ -91,7 +91,7 @@ containers.push(
   { type: 'drawer', pos: [121, 0, 131], rot: 0 }, { type: 'med_bag', pos: [138, 0, 146], rot: 0, chance: 0.7 },
   { type: 'rad_cache', pos: [164, 0, -172], rot: 0 }, { type: 'lab_crate', pos: [154, 0, -160], rot: 0, chance: 0.75 }, { type: 'electronics', pos: [163.5, 0, -158], rot: 0 },
   { type: 'crate', pos: [7, 0, 163.5], rot: 0 }, { type: 'drawer', pos: [14, 0, 159], rot: 0 },
-  { type: 'electronics', pos: [-37.5, 0, -46], rot: 0 },
+  { type: 'electronics', pos: [-37.5, 0, -47.3], rot: 0 },
 );
 
 // ---------------------------------------------------------------- 차고 단지(남서): 등을 맞댄 차고 열, 대부분 잠겨 있고 몇 칸만 열림
@@ -109,7 +109,7 @@ for (const z of [104, 123, 142, 161, 180]) {
       flush(i);
       const x0 = r1(-188 + i * w), x1 = r1(x0 + 4.1);
       bld(`gar_${z}_${half}_${i}`, '차고', x0, za, x1, zb, 2.6, 'concrete', [{ side, at: 2.05, w: 3.0, h: 2.2 }], [], '#9a8e80');
-      const cz = half ? zb - 1.5 : za + 1.5;
+      const cz = half ? za + 1.1 : zb - 1.1; // 안쪽 벽 앞
       garageSpots.push([r1((x0 + x1) / 2), cz]);
     }
     flush(n);
@@ -318,10 +318,10 @@ for (const [cx, cz] of [[-140, -136], [130, 150]]) {
 // ---------------------------------------------------------------- 적: 1층·땅에 있는 분대(건물 안 계단참 경비는 structures 의 guards)
 const enemyGroups = [
   { squad: 'garages', faction: 'bandit', count: [2, 4], patrolRadius: 16, name: '차고 단지', spots: [[-150, 117.5], [-130, 136.5], [-170, 155.5], [-120, 174.5], [-160, 136.5], [-110, 117.5]] },
-  { squad: 'houses', faction: 'bandit', count: [2, 3], patrolRadius: 18, name: '개인주택지', spots: [[-150, -10], [-125, 12], [-170, 38], [-135, 40], [-110, -20]] },
+  { squad: 'houses', faction: 'bandit', count: [2, 3], patrolRadius: 18, name: '개인주택지', spots: [[-150, -10], [-125, 12], [-170.5, 42], [-135, 42], [-110, -20]] },
   { squad: 'station', faction: 'bandit', count: [1, 3], patrolRadius: 12, name: '역', spots: [[-38, -138], [-30, -154], [-51, -150], [-44, -164]] },
   { squad: 'market', faction: 'bandit', count: [1, 2], patrolRadius: 14, name: '시장', chance: 0.7, spots: [[-40, 126], [-20, 116], [-60, 136]] },
-  { squad: 'altar', faction: 'cultist', count: [3, 5], patrolRadius: 10, name: '경기장 제단', spots: [[119, -15], [110, -5], [128, 4], [125, -12], [112, 6], [119, 6]] },
+  { squad: 'altar', faction: 'cultist', count: [3, 5], patrolRadius: 10, name: '경기장 제단', spots: [[119, -10], [114, -4], [124, -5], [121, -9], [115, 0], [119, 1.5]] },
   { squad: 'hospital_yard', faction: 'cultist', count: [1, 2], patrolRadius: 12, name: '병원 앞', spots: [[125, -150], [140, -140], [108, -112]] },
   { squad: 'plaza', faction: 'cultist', count: [1, 3], patrolRadius: 14, name: '광장', chance: 0.7, spots: [[30, -30], [-20, 28], [56, 0], [44, 18]] },
 ];
@@ -364,7 +364,7 @@ const map = {
   bounds: [-200, 200],
   river: null,
   treeStyle: 'leafy',
-  playerSpawns: [{ pos: [-197, -30], yaw: -90 }, { pos: [-197, 150], yaw: -90 }, { pos: [10, 197], yaw: 0 }, { pos: [130, -197], yaw: 180 }],
+  playerSpawns: [{ pos: [-197, -75], yaw: -90 }, { pos: [-195, -195], yaw: -90 }, { pos: [10, 197], yaw: 0 }, { pos: [40, -197], yaw: 180 }],
   transitArrivals,
   extracts,
   buildings,

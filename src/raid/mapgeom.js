@@ -55,6 +55,26 @@ export function buildingBoxes(b) {
   return out;
 }
 
+/** 1층 건물 문 자리(길찾기 격자가 좁은 문에서 막히지 않게 뚫는 사각형). [{ y:0, rect:[x0,z0,x1,z1] }] */
+export function buildingDoorRects(map) {
+  const out = [];
+  const seg = (ax, az, bx, bz, doors) => {
+    const horizontal = Math.abs(bz - az) < 1e-6;
+    const s0 = horizontal ? Math.min(ax, bx) : Math.min(az, bz), fixed = horizontal ? az : ax;
+    for (const d of doors || []) {
+      if ((d.h ?? 2.7) < 1.9) continue;
+      const c = s0 + d.at;
+      out.push({ y: 0, rect: horizontal ? [c - 0.55, fixed - 0.7, c + 0.55, fixed + 0.7] : [fixed - 0.7, c - 0.55, fixed + 0.7, c + 0.55] });
+    }
+  };
+  for (const b of map.buildings || []) {
+    const sides = { n: [b.x0, b.z0, b.x1, b.z0], s: [b.x0, b.z1, b.x1, b.z1], w: [b.x0, b.z0, b.x0, b.z1], e: [b.x1, b.z0, b.x1, b.z1] };
+    for (const [side, sg] of Object.entries(sides)) seg(...sg, b.doors.filter((d) => d.side === side));
+    for (const w of b.walls || []) seg(w.x0, w.z0, w.x1, w.z1, w.doors);
+  }
+  return out;
+}
+
 export function towerBoxes(t) {
   const out = [];
   const N = 40;

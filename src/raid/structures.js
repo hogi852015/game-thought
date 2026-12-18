@@ -292,7 +292,7 @@ function tower(B) {
       if (!f.open) continue;
       const c = (f.u0 + f.u1) / 2;
       B.wallU(D / 2, f.u0, f.u1, Y, h, [{ at: c, w: 0.9, y0: 0, y1: 2.1 }], T, { level: k });
-      spots.push([f.u0 + 0.8, D / 2 - 1.0], [f.u1 - 0.8, D - 1.2], [f.u0 + 0.9, D - 1.2], [f.u1 - 0.9, 1.2]);
+      spots.push([f.u0 + 0.8, D / 2 - 1.0], [f.u1 - 0.8, D - 1.2], [f.u0 + 0.9, D - 1.2], [f.door === f.u0 ? f.u1 - 0.9 : f.u0 + 0.9, 1.4]); // 문 앞은 비워 둔다
     }
     B.loot(k, spots, Y);
     // 계단: reach 층은 바리케이드, 위층 구간(upper~맨 위)은 옥상까지 이어짐
@@ -429,7 +429,7 @@ function podium(B) {
       B.out.boxes.push({ min: [gx0, 0.05, gz0], max: [gx1, 2.25, gz1], mat: 'metal', color: '#4b4e4c', tag: 'gate', gate: s.id + '_gate', level: 0, visible: false });
       const [cx, cz] = B.wp(st[0] + SW / 2, st[1] - 0.15);
       const [ix, iz] = B.wp(st[0] + SW / 2, st[1] + 0.6); // 안쪽(계단참)
-      B.out.interactables.push({ id: s.id + '_gate', kind: 'gate', name: '철문', pos: [cx, 0.05, cz], size: [1.4, 2.2, 0.14], inside: [ix, iz], insideR: 1.4 });
+      B.out.interactables.push({ id: s.id + '_gate', kind: 'gate', name: '철문', pos: [cx, 0.05, cz], size: [1.4, 2.2, 0.14], inside: [ix, iz], insideR: 1.4, noBox: true, level: 0 });
       // B2 바닥은 땅보다 낮다: 구덩이
       const M = 5; // 땅 높이 격자(2m)가 구덩이 가장자리에서 기울어지므로 걸어 다니는 곳보다 넉넉히
       const pr = B.rect(Math.min(u0, st[0]) - M, Math.min(v0, st[1]) - M, Math.max(u1, st[0] + SW) + M, Math.max(v1 + (s.b2Tunnel ? 2.6 : 0), st[1] + SD) + M);

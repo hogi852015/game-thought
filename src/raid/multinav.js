@@ -2,6 +2,7 @@
 // 같은 층이면 그 층 격자에서 A*, 다른 층이면 계단을 차례로 거쳐 간다. 경로는 [x, z, y] 점 목록.
 // three.js 없이 돌아가서 맵 검사 스크립트도 같이 쓴다.
 import { NavGrid } from './navgrid.js';
+import { buildingDoorRects } from './mapgeom.js';
 
 export class MultiNav {
   /**
@@ -11,7 +12,7 @@ export class MultiNav {
   constructor(map, terrain = null) {
     this.ground = new NavGrid(map.bounds, 1, terrain);
     this.ground.y = null;
-    this.ground.doors = map.navDoors || [];
+    this.ground.doors = [...(map.navDoors || []), ...buildingDoorRects(map)];
     this.layers = [this.ground];
     this.byId = { ground: this.ground };
     for (const L of map.navLayers || []) {

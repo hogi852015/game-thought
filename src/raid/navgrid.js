@@ -32,12 +32,15 @@ export class NavGrid {
     if (this.y == null && (b.level || 0) > 0) return;
     const base = this.y ?? b.base ?? 0;
     if (b.max[1] <= base + 0.45 || b.min[1] >= base + 1.7) return;
-    const [c0x, c0z] = this.toCell(b.min[0] - margin, b.min[2] - margin);
-    const [c1x, c1z] = this.toCell(b.max[0] + margin, b.max[2] + margin);
+    // 칸보다 얇은 벽·울타리가 칸 중심 사이로 빠지지 않게: 얇은 쪽은 적어도 칸 중심 하나에 닿도록 넓힌다
+    const c = this.cell;
+    const mx = Math.max(margin, (c - (b.max[0] - b.min[0])) / 2 + 0.01), mz = Math.max(margin, (c - (b.max[2] - b.min[2])) / 2 + 0.01);
+    const [c0x, c0z] = this.toCell(b.min[0] - mx, b.min[2] - mz);
+    const [c1x, c1z] = this.toCell(b.max[0] + mx, b.max[2] + mz);
     for (let cz = Math.max(0, c0z); cz <= Math.min(this.nz - 1, c1z); cz++)
       for (let cx = Math.max(0, c0x); cx <= Math.min(this.nx - 1, c1x); cx++) {
         const [x, z] = this.center(cx, cz);
-        if (x > b.min[0] - margin && x < b.max[0] + margin && z > b.min[2] - margin && z < b.max[2] + margin)
+        if (x > b.min[0] - mx && x < b.max[0] + mx && z > b.min[2] - mz && z < b.max[2] + mz)
           this.blocked[this.idx(cx, cz)] = value;
       }
   }
@@ -49,6 +52,8 @@ export class NavGrid {
     const fy = this.y ?? 0;
     this.doorCells = new Set();
     for (const d of this.doors || []) if (Math.abs(d.y - fy) < 0.6 && this.overlaps(d.rect)) this.stampRect(...d.rect, 0, this.doorCells);
+    // 닫힌 철문은 문 자리를 뚫은 뒤에 다시 막는다
+    for (const g of boxes) if (g.gate && !g.disabled) this.stampBox(g, 1);
     // 너무 가파른 비탈(약 42° 넘음)은 AI가 가지 않는다
     if (this.y == null && this.terrain && (this.terrain.maxH > 0 || this.terrain.pits.length)) {
       if (!this.steep) {

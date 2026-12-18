@@ -43,7 +43,7 @@ export class InventoryUI {
   }
   refresh() { if (this.inventoryOpen || this.mode === 'hideout') this.render(); }
 
-  /** 은신처 화면 안에 붙여서 쓴다: right = { title, grid } 또는 커스텀 요소 */
+  /** 은신처 화면 안에 붙여서 쓴다: right = { title, grid } 또는 { grid, build() } (build는 그릴 때마다 오른쪽 칸을 새로 만든다) */
   mountHideout(container, right) {
     this.mode = 'hideout'; this.root = container; this.loot = right; this.inventoryOpen = false;
     this.render();
@@ -52,7 +52,8 @@ export class InventoryUI {
   // ---------- 그리기 ----------
   render() {
     const r = this.root;
-    if (!r) return;
+    // 상인 탭처럼 인벤토리 화면 없이 격자만 빌려 쓰는 경우: 은신처 화면을 통째로 다시 그린다
+    if (!r) { if (this.mode === 'hideout') this.app.hideout?.render(); return; }
     r.innerHTML = '';
     const wrap = el('div', 'inv-wrap');
     wrap.append(this.renderEquip(), this.renderBody(), this.renderRight());
@@ -123,6 +124,8 @@ export class InventoryUI {
   renderRight() {
     const col = el('div', 'inv-col inv-loot');
     const L = this.loot;
+    // 은신처 창고처럼 오른쪽을 직접 그리는 경우: 매번 새로 만들어야 옮긴 결과가 보인다
+    if (L?.build) { col.appendChild(L.build()); return col; }
     if (L?.element) { col.appendChild(L.element); return col; }
     if (L?.grid) {
       col.appendChild(el('h3', null, L.name || L.title));

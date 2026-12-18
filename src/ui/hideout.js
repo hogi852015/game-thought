@@ -41,12 +41,18 @@ export class Hideout {
   render_stash(body) {
     const inv = el('div', 'h-inv'); body.appendChild(inv);
     const stash = this.p.stash;
-    const right = el('div');
-    right.appendChild(el('h3', null, `창고 (${stash.w}×${stash.h})`));
-    const sc = el('div', 'loot-scroll tall'); right.appendChild(sc);
-    this.app.ui.mountHideout(inv, { element: right });
-    sc.appendChild(this.app.ui.gridEl(stash, { owner: 'loot' }));
-    this.app.ui.loot = { grid: stash, element: right };
+    // 아이템을 옮길 때마다 인벤토리 화면이 다시 그려지므로, 창고 격자도 그때마다 새로 만든다
+    const build = () => {
+      const right = el('div');
+      right.appendChild(el('h3', null, `창고 (${stash.w}×${stash.h})`));
+      const sc = el('div', 'loot-scroll tall'); right.appendChild(sc);
+      sc.appendChild(this.app.ui.gridEl(stash, { owner: 'loot' }));
+      // 다시 그려도 스크롤 위치는 그대로
+      sc.onscroll = () => { this.stashScroll = sc.scrollTop; };
+      requestAnimationFrame(() => { sc.scrollTop = this.stashScroll || 0; });
+      return right;
+    };
+    this.app.ui.mountHideout(inv, { grid: stash, build });
     body.appendChild(el('p', 'muted', '끌어서 옮기기(R 회전) · 더블클릭 빠른 이동 · 우클릭 메뉴. 탄을 탄창 위에 놓으면 채워진다. 레이드에서 죽으면 장비·주머니·조끼·배낭은 잃고 보안 컨테이너만 남는다.'));
   }
 

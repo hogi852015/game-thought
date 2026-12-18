@@ -111,3 +111,21 @@ button.go.scav-go { background: #5a4a2e; border-color: #a6875a; } button.go:disa
 .intro-box h1 { margin: 0 0 4px; } .intro-box p { line-height: 1.6; font-size: 14px; } .intro-box button { margin-right: 8px; }
 #toasts { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 4px; z-index: 80; align-items: center; }
 .toast { background: rgba(30, 30, 24, 0.95); border: 1px solid #6b6a55; padding: 6px 14px; font-size: 13px; }
+/* 총기 개조 창 */
+.mod-panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(620px, 92vw); max-height: 86vh; overflow: auto; background: #1d1e19; border: 1px solid #6b6a55; padding: 12px 14px; z-index: 80; font-size: 13px; box-shadow: 0 8px 40px rgba(0,0,0,0.6); }
+.mod-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 15px; }
+.mod-stats { line-height: 1.6; color: #d8d6c4; margin-bottom: 6px; }
+.mod-drop { color: #b8b59c; font-size: 12px; margin-bottom: 8px; }
+.mod-row { display: grid; grid-template-columns: 70px 170px 1fr; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid #33342b; }
+.mod-slot { color: #a9a78f; }
+.mod-opts { display: flex; flex-wrap: wrap; gap: 4px; }
+.mod-opts button, .mod-close { font-size: 12px; padding: 3px 8px; }
+.mod-note { color: #8a8873; font-size: 12px; }
+/* 조준경 화면 */
+#scope-overlay { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 5;
+  background: radial-gradient(circle at center, transparent 0, transparent 33vmin, rgba(0,0,0,0.97) 34vmin); }
+#scope-overlay .h, #scope-overlay .v { position: absolute; background: rgba(0,0,0,0.85); }
+#scope-overlay .h { left: calc(50% - 34vmin); width: 68vmin; top: 50%; height: 1px; }
+#scope-overlay .v { top: 50%; height: 34vmin; left: 50%; width: 1px; }
+#scope-overlay .chev { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: translate(-50%, -100%); border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 9px solid rgba(0,0,0,0.9); }
+#reddot { position: fixed; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #ff3b2a; box-shadow: 0 0 4px #ff3b2a; pointer-events: none; display: none; z-index: 5; }

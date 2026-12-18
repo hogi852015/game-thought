@@ -12,6 +12,7 @@ import { Enemy, HITBOXES, slab } from './enemy.js';
 import { Monster } from './monster.js';
 import { Effects } from './effects.js';
 import { resolveHit, armorForPart } from '../sim/combat.js';
+import { stepBullet, muzzleVelocity, speedFactor, STEP } from '../sim/ballistics.js';
 import { rollLoot } from '../sim/loot.js';
 import { rollLayout } from '../sim/layout.js';
 import { makeGrid, autoInsert, carryGrids, consumeItem, countItem, newLoadout } from '../sim/inventory.js';
@@ -21,6 +22,8 @@ import { rand, chance, pickWeighted } from '../core/rng.js';
 
 const deg = THREE.MathUtils.degToRad;
 const AMMO_PELLETS = (id) => AMMO[id]?.pellets || 1;
+const BALL = BAL.ballistics;
+const SOUND_SPEED = BAL.ballistics.speedOfSound;
 
 export class Raid {
   /** opts.scav = 두 번째 캐릭터로 출격(opts.loadout 은 그 캐릭터의 장비) */
@@ -38,6 +41,7 @@ export class Raid {
     this.spotT = {}; this.spotsDone = new Set();
     this.power = false; this.bridge = 'up'; this.bridgeT = 0;
     this.ended = false; this.kills = 0; this.events = [];
+    this.bullets = []; // 날아가는 탄(투사체)
     this.startValue = 0;
 
     this.scene = new THREE.Scene();
@@ -161,12 +165,52 @@ export class Raid {
     playStep(inB ? 'concrete' : 'dirt', [e.pos[0], e.pos[1] + 0.1, e.pos[2]], (e.speedNow > 4 ? 1.3 : 0.9) * loud);
   }
 
-  // ---------- 사격 ----------
-  shoot({ origin, dir, ammoId, falloff, shooter, tracer }) {
-    const maxD = 450;
-    const wh = this.col.raycast(origin, dir, maxD);
-    let bestT = wh ? wh.t : maxD, target = null, part = null;
-    if (shooter === 'player') {
+  // ---------- 사격: 모든 탄은 투사체 ----------
+  /** 탄 하나를 쏜다. 이후 매 프레임 updateBullets 가 중력·공기저항으로 움직이고, 지나간 구간마다 맞았는지 본다 */
+  shoot({ origin, dir, ammoId, velMul = 1, shooter, tracer, weaponId = null, suppressed = false }) {
+    const v0 = muzzleVelocity(ammoId, velMul);
+    const b = {
+      ammoId, shooter, weaponId, suppressed,
+      origin: [...origin], pos: [...origin], vel: [dir[0] * v0, dir[1] * v0, dir[2] * v0],
+      life: 0, dist: 0, whizzed: false, dead: false,
+    };
+    if (tracer && Math.random() < 0.5) b.streak = this.effects.streak();
+    this.bullets.push(b);
+    // 같은 프레임 안에 아주 가까운 표적을 놓치지 않도록 한 단계는 바로 진행한다
+    this.advanceBullet(b, Math.min(STEP * 2, 1 / 120));
+  }
+  updateBullets(dt) {
+    for (const b of this.bullets) if (!b.dead) this.advanceBullet(b, dt);
+    for (const b of this.bullets) {
+      if (b.streak && (b.dead || b.dist > 4)) {
+        // 예광: 탄 뒤로 짧은 꼬리(속도에 비례)
+        const k = 0.018;
+        this.effects.setStreak(b.streak, b.pos, [b.pos[0] - b.vel[0] * k, b.pos[1] - b.vel[1] * k, b.pos[2] - b.vel[2] * k], b.dead);
+      }
+    }
+    this.bullets = this.bullets.filter((b) => !b.dead);
+  }
+  /** dt 동안 작은 단계로 나눠 적분하고, 단계마다 지나간 선분으로 벽·적·플레이어를 검사한다 */
+  advanceBullet(b, dt) {
+    const B = this.map.bounds;
+    let left = dt;
+    while (left > 1e-6 && !b.dead) {
+      const h = Math.min(STEP * 2, left); left -= h;
+      const p0 = [...b.pos];
+      const len = stepBullet(b, h);
+      b.life += h; b.dist += len;
+      if (len <= 1e-6) continue;
+      const d = [(b.pos[0] - p0[0]) / len, (b.pos[1] - p0[1]) / len, (b.pos[2] - p0[2]) / len];
+      if (this.segmentHit(b, p0, d, len)) { b.dead = true; break; }
+      if (b.life > BALL.maxLife || b.dist > BALL.maxRange) b.dead = true;
+      else if (b.pos[0] < B[0] - 60 || b.pos[0] > B[1] + 60 || b.pos[2] < B[0] - 60 || b.pos[2] > B[1] + 60 || b.pos[1] < -40) b.dead = true;
+    }
+  }
+  /** 선분 하나 검사. 맞으면 true */
+  segmentHit(b, origin, dir, len) {
+    const wh = this.col.raycast(origin, dir, len);
+    let bestT = wh ? wh.t : len, target = null, part = null;
+    if (b.shooter === 'player') {
       for (const e of [...this.enemies, ...this.monsters]) {
         const h = e.hitTest(origin, dir, bestT);
         if (h && h.t < bestT) { bestT = h.t; target = e; part = h.part; }
@@ -174,24 +218,30 @@ export class Raid {
     } else {
       const h = this.playerHitTest(origin, dir, bestT);
       if (h) { bestT = h.t; target = 'player'; part = h.part; }
-      else this.nearMiss(origin, dir, bestT, ammoId);
+      else if (!b.whizzed) this.nearMiss(origin, dir, bestT, b);
     }
+    if (!target && !wh) return false;
     const end = [origin[0] + dir[0] * bestT, origin[1] + dir[1] * bestT, origin[2] + dir[2] * bestT];
-    if (tracer) this.effects.tracer([origin[0] + dir[0] * 1.5, origin[1] + dir[1] * 1.5 - 0.05, origin[2] + dir[2] * 1.5], end);
-    if (target === 'player') this.hitPlayer(part, ammoId, bestT, falloff, origin, shooter);
-    else if (target) this.hitEnemy(target, part, ammoId, bestT, falloff, end);
-    else if (wh) {
+    b.pos = end;
+    const speed = Math.hypot(b.vel[0], b.vel[1], b.vel[2]);
+    const speedK = speedFactor(b.ammoId, speed);
+    const dist = Math.hypot(end[0] - b.origin[0], end[1] - b.origin[1], end[2] - b.origin[2]);
+    if (target === 'player') this.hitPlayer(part, b.ammoId, speedK, b.origin, b.shooter);
+    else if (target) this.hitEnemy(target, part, b.ammoId, speedK, end, { dist, weaponId: b.weaponId, suppressed: b.suppressed });
+    else {
       this.effects.impact(end, wh.normal, wh.box.mat);
       // 적 탄이 바로 옆 벽·땅에 박혀도 움찔한다
-      if (shooter !== 'player') {
+      if (b.shooter !== 'player') {
         const SU = BAL.suppression, pe = this.player.eye();
         const d = Math.hypot(end[0] - pe[0], end[1] - pe[1], end[2] - pe[2]);
-        if (d < SU.impactRadius) this.player.addSuppression(SU.perImpact * (1 - d / SU.impactRadius) / (AMMO_PELLETS(ammoId)));
+        if (d < SU.impactRadius) this.player.addSuppression(SU.perImpact * (1 - d / SU.impactRadius) / (AMMO_PELLETS(b.ammoId)));
       }
     }
+    return true;
   }
   /** 적 탄이 머리 근처로 스쳐 감: 휙(권총·산탄) 또는 딱(소총 초음속) 소리 + 제압 */
-  nearMiss(origin, dir, bestT, ammoId) {
+  nearMiss(origin, dir, bestT, b) {
+    const ammoId = b.ammoId;
     const SU = BAL.suppression;
     const pe = this.player.eye();
     const v = [pe[0] - origin[0], pe[1] - origin[1], pe[2] - origin[2]];
@@ -200,9 +250,12 @@ export class Raid {
     const at = [origin[0] + dir[0] * t, origin[1] + dir[1] * t, origin[2] + dir[2] * t];
     const d = Math.hypot(at[0] - pe[0], at[1] - pe[1], at[2] - pe[2]);
     if (d >= SU.radius) return;
+    b.whizzed = true;
     const pellets = AMMO_PELLETS(ammoId);
     // 산탄은 알이 여러 개라 소리는 첫 알만
-    if (!this._whizAt || this.time - this._whizAt > 0.03) { playWhiz(at, { crack: ammoId.startsWith('ammo_762'), close: 1 - d / SU.radius }); this._whizAt = this.time; }
+    // 초음속(소리보다 빠른) 탄만 '딱' 하고 깨지는 소리가 난다. 탄약·남은 속도에 따라 정해진다
+    const supersonic = Math.hypot(b.vel[0], b.vel[1], b.vel[2]) > SOUND_SPEED * 1.05;
+    if (!this._whizAt || this.time - this._whizAt > 0.03) { playWhiz(at, { crack: supersonic, close: 1 - d / SU.radius }); this._whizAt = this.time; }
     this.player.addSuppression(SU.perNearMiss * (0.35 + 0.65 * (1 - d / SU.radius)) / pellets);
   }
   playerHitTest(o, d, maxT) {
@@ -224,16 +277,18 @@ export class Raid {
     }
     return best;
   }
-  hitEnemy(e, part, ammoId, dist, falloff, point) {
+  /** info = { dist, weaponId, suppressed }: 처치 퀘스트(거리·총·소음기 조건)에 쓴다 */
+  hitEnemy(e, part, ammoId, speedK, point, info = {}) {
+    e.lastPlayerHit = info;
     if (e instanceof Monster) {
-      const r = resolveHit({ ammoId, part, armorInst: null, dist, falloff });
+      const r = resolveHit({ ammoId, part, armorInst: null, speedK });
       e.takeDamage(r.damage, part);
       playHit('monster', point);
       this.effects.impact(point, [0, 0.5, 0], 'blood');
       return;
     }
     const armor = part === 'thorax' ? e.armor : part === 'head' ? e.helmet : null;
-    const r = resolveHit({ ammoId, part, armorInst: armor, dist, falloff });
+    const r = resolveHit({ ammoId, part, armorInst: armor, speedK });
     e.body.applyDamage(part, r.damage, '총상');
     if (r.bleed) e.body.addBleed(part);
     if (r.fracture) e.body.addFracture(part);
@@ -243,10 +298,10 @@ export class Raid {
     e.onHit(this.player.pos, part, r);
     if (e.body.dead && !e.dead) e.die('총상');
   }
-  hitPlayer(part, ammoId, dist, falloff, from, shooter) {
+  hitPlayer(part, ammoId, speedK, from, shooter) {
     const p = this.player;
     const armor = armorForPart(this.loadout.equip, part);
-    const r = resolveHit({ ammoId, part, armorInst: armor, dist, falloff });
+    const r = resolveHit({ ammoId, part, armorInst: armor, speedK });
     const cause = `${shooter?.f?.name || '적'}의 총격 (${BAL.body.parts[part].name})`;
     p.body.applyDamage(part, r.damage, cause);
     if (r.bleed) p.body.addBleed(part);
@@ -297,10 +352,12 @@ export class Raid {
     this.profile.stats.kills++;
     // 플레이어가 죽인 것만 (수류탄은 적만 던진다). 두 번째 캐릭터는 퀘스트 목표에 안 들어간다
     const faction = e instanceof Monster ? 'monster' : e.factionId;
-    this.questNotes(this.questNotify('kill', faction));
+    // 마지막으로 맞힌 탄이 플레이어 것이면 거리·총·소음기 조건도 넘긴다(수류탄 등은 조건 없음)
+    const hit = cause === '수류탄' ? null : e.lastPlayerHit;
+    this.questNotes(this.questNotify('kill', faction, hit));
   }
   /** 두 번째 캐릭터로 나간 판은 퀘스트 진행에 안 들어간다 */
-  questNotify(kind, key) { return this.scav ? [] : notifyQuests(this.profile, kind, key); }
+  questNotify(kind, key, ctx) { return this.scav ? [] : notifyQuests(this.profile, kind, key, ctx); }
   /** 퀘스트 장소 목표: 반경 안에 정해진 시간 머무르면 달성 */
   updateQuestSpots(dt) {
     if (this.scav) return;
@@ -444,6 +501,7 @@ export class Raid {
     this.weapons.update(dt, input, uiOpen);
     for (const e of this.enemies) e.update(dt);
     for (const m of this.monsters) m.update(dt);
+    this.updateBullets(dt);
     this.effects.update(dt, this.camera);
     this.updateFocus();
     this.updateMapState(dt);

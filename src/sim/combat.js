@@ -1,4 +1,5 @@
-// 피해 계산: 방어구 관통, 거리 감쇠, 부위별 체력. 기획서 '전투' 섹션의 공식을 그대로 옮겼다.
+// 피해 계산: 방어구 관통, 남은 탄속, 부위별 체력. 기획서 '전투' 섹션의 공식을 그대로 옮겼다.
+// 거리 감쇠 표 대신 탄도(sim/ballistics.js)가 준 speedK(남은 속도 ÷ 기준 초속)를 피해·관통력에 곱한다.
 import { BAL, AMMO, ITEMS } from '../core/data.js';
 import { clamp } from '../core/rng.js';
 
@@ -32,15 +33,16 @@ export function falloffMul(falloff, dist) {
  * 탄 한 알이 부위에 맞았을 때. armorInst 는 그 부위를 덮는 방어구(조끼=몸통, 헬멧=머리) 또는 null.
  * 반환값의 damage 를 Body.applyDamage 에 넘긴다. armorInst.dur 는 여기서 깎는다.
  */
-export function resolveHit({ ammoId, part, armorInst, dist = 0, falloff = null, rng = Math.random }) {
+export function resolveHit({ ammoId, part, armorInst, dist = 0, falloff = null, speedK = 1, rng = Math.random }) {
   const a = AMMO[ammoId];
-  let dmg = a.damage * falloffMul(falloff, dist);
+  let dmg = a.damage * falloffMul(falloff, dist) * speedK;
+  const pen = a.penetration * speedK;
   let penetrated = true, blocked = false;
   if (armorInst && armorInst.dur > 0) {
     const prot = protectionOf(armorInst);
-    penetrated = rng() < penetrationChance(a.penetration, prot);
+    penetrated = rng() < penetrationChance(pen, prot);
     blocked = !penetrated;
-    const loss = a.damage * a.armorDamage * (penetrated ? A.durLossPenetrated : A.durLossBlocked);
+    const loss = a.damage * speedK * a.armorDamage * (penetrated ? A.durLossPenetrated : A.durLossBlocked);
     armorInst.dur = Math.max(0, armorInst.dur - loss);
     dmg *= penetrated ? A.penetratedDamage : A.blockedDamage;
   }

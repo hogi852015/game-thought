@@ -1,5 +1,5 @@
 {
- "_doc": "총기 수치. rpm = 분당 발사수, recoil = 발마다 [위(도), 옆(도)] 고정 패턴(끝나면 마지막 값 반복), spread = 도 단위 원형 확산. falloff = [거리m, 배율] 구간. magItem = 쓰는 탄창 아이템(null 이면 튜브 탄창: 한 발씩 장전)",
+ "_doc": "총기 수치. rpm = 분당 발사수(펌프·볼트는 손으로 한 발씩 장전하는 속도), recoil = 발마다 [위(도), 옆(도)] 고정 패턴(끝나면 마지막 값 반복), spread = 도 단위 원형 확산. velocityMul = 탄약 초속에 곱하는 총열 배율(긴 총열일수록 빠름). zero = 아이언사이트 영점(m, 고정). 조준경을 달면 영점을 balance.mods.zeroOptions 중에서 바꿀 수 있다. slots = 개조 칸별로 달 수 있는 부품(mods.json). mags = 쓸 수 있는 탄창 아이템(첫 번째가 기본, magItem). magItem 이 null 이면 내장·관형 탄창: 한 발씩 장전. 거리 감쇠는 없다: 피해·관통력은 맞은 순간 남은 탄속으로 정해진다",
  "weapons": {
   "pistol_pm9": {
    "caliber": "9mm",
@@ -39,27 +39,23 @@
    "recoilReset": 0.4,
    "adsFov": 55,
    "adsTime": 0.15,
-   "falloff": [
-    [
-     15,
-     1.0
-    ],
-    [
-     40,
-     0.75
-    ],
-    [
-     80,
-     0.55
-    ]
-   ],
    "soundRadius": 100,
    "sound": "pistol",
    "view": {
     "len": 0.22,
     "color": "#2b2b2b"
    },
-   "magItem": "mag_pm9"
+   "magItem": "mag_pm9",
+   "velocityMul": 1.0,
+   "zero": 25,
+   "mags": [
+    "mag_pm9"
+   ],
+   "slots": {
+    "muzzle": [
+     "muzzle_sup9"
+    ]
+   }
   },
   "rifle_ak762": {
    "caliber": "7.62",
@@ -131,27 +127,38 @@
    "recoilReset": 0.4,
    "adsFov": 50,
    "adsTime": 0.25,
-   "falloff": [
-    [
-     60,
-     1.0
-    ],
-    [
-     150,
-     0.8
-    ],
-    [
-     300,
-     0.6
-    ]
-   ],
    "soundRadius": 150,
    "sound": "rifle",
    "view": {
     "len": 0.72,
     "color": "#3a2a1c"
    },
-   "magItem": "mag_ak30"
+   "magItem": "mag_ak30",
+   "velocityMul": 1.0,
+   "zero": 100,
+   "mags": [
+    "mag_ak30",
+    "mag_ak45"
+   ],
+   "slots": {
+    "scope": [
+     "scope_dot",
+     "scope_4x"
+    ],
+    "muzzle": [
+     "muzzle_sup762",
+     "muzzle_fh762",
+     "muzzle_brake762"
+    ],
+    "stock": [
+     "stock_ak_fold",
+     "stock_ak_heavy"
+    ],
+    "grip": [
+     "grip_vert",
+     "grip_angled"
+    ]
+   }
   },
   "shotgun_p12": {
    "caliber": "12ga",
@@ -180,27 +187,163 @@
    "recoilReset": 0.6,
    "adsFov": 58,
    "adsTime": 0.22,
-   "falloff": [
-    [
-     10,
-     1.0
-    ],
-    [
-     25,
-     0.6
-    ],
-    [
-     50,
-     0.3
-    ]
-   ],
    "soundRadius": 150,
    "sound": "shotgun",
    "view": {
     "len": 0.8,
     "color": "#1d1d1d"
    },
-   "magItem": null
+   "magItem": null,
+   "velocityMul": 1.0,
+   "zero": 50,
+   "mags": [],
+   "slots": {
+    "scope": [
+     "scope_dot"
+    ],
+    "grip": [
+     "grip_vert"
+    ]
+   }
+  },
+  "smg_ks9": {
+   "caliber": "9mm",
+   "mode": "auto",
+   "rpm": 800,
+   "mag": 30,
+   "reload": 2.2,
+   "ammo": [
+    "ammo_9_fmj",
+    "ammo_9_ap"
+   ],
+   "spread": {
+    "hip": 0.9,
+    "ads": 0.06,
+    "move": 1.2,
+    "perShot": 0.07,
+    "max": 1.6
+   },
+   "recoil": [
+    [
+     0.55,
+     0.0
+    ],
+    [
+     0.6,
+     0.05
+    ],
+    [
+     0.65,
+     -0.05
+    ],
+    [
+     0.6,
+     0.1
+    ],
+    [
+     0.5,
+     0.15
+    ],
+    [
+     0.45,
+     0.1
+    ],
+    [
+     0.4,
+     -0.1
+    ],
+    [
+     0.35,
+     -0.15
+    ],
+    [
+     0.35,
+     0.1
+    ],
+    [
+     0.3,
+     0.12
+    ]
+   ],
+   "recoilReset": 0.35,
+   "adsFov": 52,
+   "adsTime": 0.18,
+   "soundRadius": 110,
+   "sound": "pistol",
+   "view": {
+    "len": 0.5,
+    "color": "#26282a"
+   },
+   "magItem": "mag_ks30",
+   "velocityMul": 1.1,
+   "zero": 50,
+   "mags": [
+    "mag_ks30"
+   ],
+   "slots": {
+    "scope": [
+     "scope_dot"
+    ],
+    "muzzle": [
+     "muzzle_sup9"
+    ],
+    "stock": [
+     "stock_ks9"
+    ],
+    "grip": [
+     "grip_vert",
+     "grip_angled"
+    ]
+   }
+  },
+  "rifle_m91": {
+   "caliber": "7.62x54R",
+   "mode": "bolt",
+   "rpm": 55,
+   "mag": 5,
+   "reload": 0.75,
+   "reloadPerShell": true,
+   "ammo": [
+    "ammo_54r_lps",
+    "ammo_54r_ap"
+   ],
+   "spread": {
+    "hip": 1.4,
+    "ads": 0.0,
+    "move": 2.2,
+    "perShot": 0.0,
+    "max": 1.4
+   },
+   "recoil": [
+    [
+     3.2,
+     0.3
+    ]
+   ],
+   "recoilReset": 0.9,
+   "adsFov": 48,
+   "adsTime": 0.32,
+   "soundRadius": 220,
+   "sound": "rifle",
+   "view": {
+    "len": 0.95,
+    "color": "#4a3220"
+   },
+   "magItem": null,
+   "velocityMul": 1.0,
+   "zero": 100,
+   "mags": [],
+   "slots": {
+    "scope": [
+     "scope_4x"
+    ],
+    "muzzle": [
+     "muzzle_sup54r"
+    ],
+    "stock": [
+     "stock_m91_sniper"
+    ]
+   }
   }
  }
 }

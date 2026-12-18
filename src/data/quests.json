@@ -1,5 +1,5 @@
 {
-  "_doc": "퀘스트. 상인마다 5개씩 이어지는 줄기(requires = 먼저 끝내야 하는 퀘스트). 신뢰도는 퀘스트로만 오른다: 한 상인의 5개를 다 끝내면 0.35를 넘어 신뢰 레벨 3이 열린다. objectives.type: extract(살아서 탈출 n회), handover(아이템 n개 넘기기), event(레이드 중 사건: generator_on, bridge_down), kill(faction 팩션 n명 처치: bandit, cleaner, monster), visit(map.questSpots 의 spot 에 들어가 정해진 시간 머무르기). 두 번째 캐릭터로 한 일은 목표에 들어가지 않는다(가져온 아이템은 넘길 수 있다)",
+  "_doc": "퀘스트. 상인마다 5개씩 이어지는 줄기(requires = 먼저 끝내야 하는 퀘스트). 신뢰도는 퀘스트로만 오른다: 한 상인의 5개를 다 끝내면 0.35를 넘어 신뢰 레벨 3이 열린다. objectives.type: extract(살아서 탈출 n회), handover(아이템 n개 넘기기), event(레이드 중 사건: generator_on, bridge_down), kill(faction 팩션 n명 처치: bandit, cleaner, monster, any. 조건 추가 가능: minDist = m 넘는 거리, weapon = 그 총으로, suppressed = 소음기 단 총으로), visit(map.questSpots 의 spot 에 들어가 정해진 시간 머무르기). 두 번째 캐릭터로 한 일은 목표에 들어가지 않는다(가져온 아이템은 넘길 수 있다)",
   "quests": [
     {
       "id": "q_first_raid", "trader": "neutral", "name": "첫 출격",
@@ -122,6 +122,44 @@
       "requires": ["q_t_tower"],
       "objectives": [ { "type": "handover", "item": "gpu", "count": 1, "text": "그래픽 카드 1개 넘기기" } ],
       "rewards": { "money": 120000, "rep": 0.04, "items": [["battery",1],["fuel_can",2]] }
+    },
+    {
+      "id": "q_g_rusty", "trader": "gunsmith", "name": "녹슨 권총",
+      "text": "밴딧 놈들이 들고 다니는 PM-9, 관리를 안 해서 반은 고철이야. 두 자루만 가져와. 뜯어서 쓸 만한 부품을 모아야 해. 그 정도는 해 줘야 나도 너한테 물건을 꺼내 놓지.",
+      "requires": [],
+      "objectives": [ { "type": "handover", "item": "pistol_pm9", "count": 2, "text": "PM-9 권총 2자루 넘기기" } ],
+      "rewards": { "money": 25000, "rep": 0.16, "items": [["grip_vert",1],["ammo_9_fmj",30]] }
+    },
+    {
+      "id": "q_g_quiet", "trader": "gunsmith", "name": "조용한 일",
+      "text": "소음기를 팔았더니 다들 영화처럼 소리가 안 나는 줄 알더군. 그렇진 않아. 대신 멀리서는 잘 안 들리지. 직접 써 봐. 소음기 단 총으로 밴딧 셋.",
+      "requires": ["q_g_rusty"],
+      "objectives": [ { "type": "kill", "faction": "bandit", "suppressed": true, "count": 3, "text": "소음기를 단 총으로 밴딧 3명 처치하기" } ],
+      "rewards": { "money": 35000, "rep": 0.05, "items": [["muzzle_fh762",1],["ammo_54r_lps",20]] }
+    },
+    {
+      "id": "q_g_range", "trader": "gunsmith", "name": "사거리 시험",
+      "text": "탄은 똑바로 안 날아가. 멀수록 떨어지고 늦게 닿지. 그걸 몸으로 익혀야 해. 100미터 넘는 거리에서 아무나 셋 눕혀 봐.",
+      "requires": ["q_g_quiet"],
+      "objectives": [ { "type": "kill", "faction": "any", "minDist": 100, "count": 3, "text": "100m 넘는 거리에서 적 3명 처치하기" } ],
+      "rewards": { "money": 50000, "rep": 0.05, "items": [["mag_ak45",1],["scope_dot",1]] }
+    },
+    {
+      "id": "q_g_bolt", "trader": "gunsmith", "name": "옛날 총",
+      "text": "M-91은 백 년 된 설계야. 그래도 탄이 좋고 총열이 길어서 멀리까지 힘이 남지. 강 건너 청소부한테 그걸 보여 줘. M-91로 둘.",
+      "requires": ["q_g_range"],
+      "objectives": [ { "type": "kill", "faction": "cleaner", "weapon": "rifle_m91", "count": 2, "text": "M-91 볼트액션 소총으로 청소부 2명 처치하기" } ],
+      "rewards": { "money": 70000, "rep": 0.05, "items": [["ammo_54r_ap",20]] }
+    },
+    {
+      "id": "q_g_marks", "trader": "gunsmith", "name": "명사수",
+      "text": "마지막이다. 200미터 밖의 한 놈. 영점을 맞추고, 숨을 참고, 바람은 없으니 낙차만 생각해. 맞혔으면 살아서 돌아와서 얘기해 줘.",
+      "requires": ["q_g_bolt"],
+      "objectives": [
+        { "type": "kill", "faction": "any", "minDist": 200, "count": 1, "text": "200m 넘는 거리에서 적 1명 처치하기" },
+        { "type": "extract", "count": 1, "text": "살아서 탈출하기" }
+      ],
+      "rewards": { "money": 110000, "rep": 0.05, "items": [["stock_m91_sniper",1],["muzzle_sup54r",1]] }
     }
   ]
 }

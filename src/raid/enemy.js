@@ -1,12 +1,14 @@
 // 인간 적 AI. 상태: 순찰 → 의심(확인하러 감) → 전투 → 수색 → 복귀, (밴딧) 후퇴, 사망.
 // 인지(시야 게이지·청각)는 정해진 주기로 블랙보드에 쓰고, 판단은 0.3초마다 그 값을 읽는다.
 import * as THREE from 'three';
-import { BAL, ENEMIES, WEAPONS, AMMO, ITEMS } from '../core/data.js';
+import { BAL, ENEMIES, WEAPONS, AMMO, ITEMS, MODS } from '../core/data.js';
+import { weaponStats } from '../sim/mods.js';
 import { Body } from '../sim/body.js';
 import { newItem, makeGrid, autoInsert } from '../sim/inventory.js';
 import { rollLoot } from '../sim/loot.js';
 import { pickWeighted, rand, randInt, chance, clamp } from '../core/rng.js';
 import { playGunshot, playUI } from '../core/audio.js';
+import { dropAt, flightTime } from '../sim/ballistics.js';
 
 const AI = BAL.ai;
 const HR = BAL.ai.hitReact;
@@ -39,6 +41,10 @@ export class Enemy {
     this.weapon = newItem(lo.weapon);
     this.wdef = WEAPONS[lo.weapon];
     this.ammoId = lo.ammo;
+    this.velMul = this.wdef.velocityMul ?? 1;
+    // 부품을 단 총(예: 청소부 소음기). 소리 반경만 바뀐다. 죽으면 부품째 떨어진다
+    for (const mid of lo.mods || []) this.weapon.mods[MODS[mid].slot] = newItem(mid);
+    this.wstats = weaponStats(this.weapon);
     this.magSize = this.wdef.mag;
     this.inMag = this.magSize; this.spareMags = randInt(2, 4);
     this.armor = lo.armor ? newItem(lo.armor) : null;
@@ -336,6 +342,14 @@ export class Enemy {
     let missOffset = 0;
     if (!suppress && this.shotsThisFight < AI.forcedMissShots && chance(AI.forcedMissChance)) missOffset = rand(0.6, 1.4) * (chance(0.5) ? 1 : -1);
     this.shotsThisFight++;
+    // 탄도 보정: 적도 탄이 떨어지고 늦게 닿는 걸 안다. 거리만큼 위로 겨누고(탄약 표), 움직이는 표적은 비행시간만큼 일부 앞을 겨눈다
+    if (!suppress) {
+      const ft = flightTime(this.ammoId, d, this.velMul);
+      const lead = AI.leadFrac ?? 0.6;
+      tp[0] += pl.vel[0] * ft * lead; tp[2] += pl.vel[2] * ft * lead;
+    }
+    const dh = Math.hypot(tp[0] - o[0], tp[2] - o[2]);
+    tp[1] += dropAt(this.ammoId, dh, this.velMul);
     const dir = new THREE.Vector3(tp[0] - o[0], tp[1] - o[1], tp[2] - o[2]).normalize();
     if (missOffset) { const side = new THREE.Vector3(-dir.z, 0, dir.x).normalize(); tp[0] += side.x * missOffset; tp[2] += side.z * missOffset; tp[1] += rand(-0.3, 0.6); dir.set(tp[0] - o[0], tp[1] - o[1], tp[2] - o[2]).normalize(); }
     const moving = Math.min(1, pl.speedNow / 4);
@@ -348,12 +362,12 @@ export class Enemy {
       const r = Math.sqrt(Math.random()) * (err + deg(a.pelletSpread || 0)), ang = Math.random() * Math.PI * 2;
       const up = new THREE.Vector3(0, 1, 0), right = new THREE.Vector3().crossVectors(fwd, up).normalize(), up2 = new THREE.Vector3().crossVectors(right, fwd);
       const dd = fwd.clone().multiplyScalar(Math.cos(r)).addScaledVector(right, Math.sin(r) * Math.cos(ang)).addScaledVector(up2, Math.sin(r) * Math.sin(ang));
-      raid.shoot({ origin: o, dir: [dd.x, dd.y, dd.z], ammoId: this.ammoId, falloff: this.wdef.falloff, shooter: this, tracer: i === 0 });
+      raid.shoot({ origin: o, dir: [dd.x, dd.y, dd.z], ammoId: this.ammoId, velMul: this.velMul, shooter: this, tracer: i === 0 });
     }
     this.inMag--;
-    playGunshot(this.wdef.sound, o, { indoor: raid.player.indoors() });
-    raid.effects.muzzleFlash(new THREE.Vector3(o[0] - Math.sin(this.yaw) * 0.6, o[1], o[2] - Math.cos(this.yaw) * 0.6), true);
-    raid.emitSound(this.pos, this.wdef.soundRadius * 0.6, 'ally', this);
+    playGunshot(this.wdef.sound, o, { indoor: raid.player.indoors(), suppressed: this.wstats.suppressed });
+    if (!this.wstats.hideFlash) raid.effects.muzzleFlash(new THREE.Vector3(o[0] - Math.sin(this.yaw) * 0.6, o[1], o[2] - Math.cos(this.yaw) * 0.6), true);
+    raid.emitSound(this.pos, this.wstats.soundRadius * 0.6, 'ally', this);
   }
 
   // ---------- 이동 ----------

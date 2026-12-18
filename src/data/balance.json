@@ -170,7 +170,7 @@
   }
  },
  "ai": {
-  "_doc": "‘사람보다 30% 멍청한 AI’ 공통 수치. 팩션별 값은 enemies.json",
+  "_doc": "‘사람보다 30% 멍청한 AI’ 공통 수치. 팩션별 값은 enemies.json. leadFrac = 움직이는 표적을 탄 비행시간만큼 앞질러 겨누는 비율(낙차는 탄약 표로 늘 보정)",
   "fovDegrees": 110,
   "sightRange": 60,
   "sightRangeDark": 22,
@@ -184,6 +184,7 @@
   "detectDecayPerSecond": 0.35,
   "hitReact": { "_doc": "적 부위 피격 반응. 다리: legStumbleSeconds 동안 휘청(거의 못 움직임) 뒤 legSlowSeconds 동안 legSlowMul 속도, 다리 골절·파괴면 계속 limpMul. 팔: armShakeSeconds 동안 조준 오차 +armAimErrorDeg도(점점 줄어듦)·연사 끊김 armBurstDelay초, 팔 골절·파괴면 조준 오차 armFracturedAimMul배. 머리(헬멧에 막혀도): headStunSeconds 동안 못 쏨", "legStumbleSeconds": 0.5, "legSlowSeconds": 3, "legSlowMul": 0.5, "limpMul": 0.6, "armShakeSeconds": 2.5, "armAimErrorDeg": 5, "armBurstDelay": 0.5, "armFracturedAimMul": 1.8, "headStunSeconds": 0.7 },
   "forcedMissShots": 2,
+  "leadFrac": 0.6,
   "forcedMissChance": 0.7,
   "thinkInterval": 0.3,
   "minStateTime": 0.5,
@@ -259,5 +260,16 @@
   "_doc": "조준 흔들림(도). 랜덤 퍼짐이 아니라 화면(조준점)이 실제로 움직이고 탄은 보이는 곳으로 간다. 평소 base, 달린 직후 exert(달리면 sprintFillSeconds 동안 차오르고 calmSeconds 동안 가라앉음), 제압 suppressed, 팔 골절 armFracture, 숨 가쁨 outOfBreath, 스태미나 바닥 lowStamina. 앉으면 crouchMul. 지향사격일 땐 호흡분 hipBreathMul, 제압·골절분 hipStressMul 만 남는다",
   "base": 0.12, "exert": 0.9, "suppressed": 0.8, "armFracture": 0.7, "outOfBreath": 1.0, "lowStamina": 0.35,
   "crouchMul": 0.75, "sprintFillSeconds": 4, "calmSeconds": 6, "hipBreathMul": 0.2, "hipStressMul": 0.6
+ },
+ "ballistics": {
+  "_doc": "탄도 공통 상수. step = 적분 간격(초). 표(tableStep m 간격, tableRange m 까지)는 적 조준 보정·영점 계산에 쓴다. 맞을 때 위력 배율(남은 속도 ÷ 탄약 기준 초속)은 minSpeedFactor~maxSpeedFactor 로 자른다. maxLife = 탄이 사라지기까지 초, maxRange = m",
+  "gravity": 9.81, "airDensity": 1.225, "speedOfSound": 343, "step": 0.004,
+  "tableStep": 5, "tableRange": 600, "minSpeedFactor": 0.25, "maxSpeedFactor": 1.15, "maxLife": 3.0, "maxRange": 700
+ },
+ "mods": {
+  "_doc": "총기 개조. raidSlots = 레이드 중에 바꿀 수 있는 칸(나머지는 은신처에서만), raidSwapSeconds = 레이드 중 교체 시간(그동안 총을 못 쏜다). zeroOptions = 조준경 영점 거리(m), 기본 zeroDefault. 칸 이름 slotNames",
+  "raidSlots": ["scope", "muzzle"], "raidSwapSeconds": { "scope": 4.0, "muzzle": 3.0 },
+  "zeroOptions": [100, 200, 300], "zeroDefault": 100,
+  "slotNames": { "scope": "조준경", "muzzle": "총구", "stock": "개머리판", "grip": "손잡이", "magazine": "탄창" }
  }
 }

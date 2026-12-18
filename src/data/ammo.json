@@ -1,11 +1,13 @@
 {
-  "_doc": "탄약 수치. damage = 알 하나당 피해, pellets = 한 발에 나가는 알 수, pelletSpread = 도, bleed = 출혈 확률, armorDamage = 방어구 내구도 피해 배율",
+  "_doc": "탄약 수치. damage = 알 하나당 피해(총구 초속 기준), pellets = 한 발에 나가는 알 수, pelletSpread = 도, bleed = 출혈 확률, armorDamage = 방어구 내구도 피해 배율. 탄도: velocity = 기준 총열에서의 초속(m/s, 총마다 weapons.json velocityMul 을 곱한다), mass = 알 하나 무게(g), bc = G1 탄도계수(lb/in²). 맞을 때 피해·관통력 = 기준값 × (남은 속도 ÷ velocity). 낙차·비행시간은 전부 이 세 값으로 계산되고, 총 종류별 규칙은 없다",
   "ammo": {
-    "ammo_9_fmj":  { "damage": 50,  "penetration": 15, "pellets": 1, "bleed": 0.20, "armorDamage": 0.35 },
-    "ammo_9_ap":   { "damage": 40,  "penetration": 30, "pellets": 1, "bleed": 0.15, "armorDamage": 0.45 },
-    "ammo_762_ps": { "damage": 58,  "penetration": 35, "pellets": 1, "bleed": 0.25, "armorDamage": 0.50 },
-    "ammo_762_bp": { "damage": 52,  "penetration": 50, "pellets": 1, "bleed": 0.25, "armorDamage": 0.65 },
-    "ammo_12_buck":{ "damage": 28,  "penetration": 5,  "pellets": 8, "pelletSpread": 3.2, "bleed": 0.10, "armorDamage": 0.25 },
-    "ammo_12_slug":{ "damage": 120, "penetration": 25, "pellets": 1, "bleed": 0.40, "armorDamage": 0.70 }
+    "ammo_9_fmj":    { "damage": 50,  "penetration": 15, "pellets": 1, "bleed": 0.20, "armorDamage": 0.35, "velocity": 360, "mass": 7.5,  "bc": 0.140 },
+    "ammo_9_ap":     { "damage": 40,  "penetration": 30, "pellets": 1, "bleed": 0.15, "armorDamage": 0.45, "velocity": 390, "mass": 5.2,  "bc": 0.115 },
+    "ammo_762_ps":   { "damage": 58,  "penetration": 35, "pellets": 1, "bleed": 0.25, "armorDamage": 0.50, "velocity": 715, "mass": 7.9,  "bc": 0.275 },
+    "ammo_762_bp":   { "damage": 52,  "penetration": 50, "pellets": 1, "bleed": 0.25, "armorDamage": 0.65, "velocity": 730, "mass": 7.9,  "bc": 0.300 },
+    "ammo_54r_lps":  { "damage": 78,  "penetration": 44, "pellets": 1, "bleed": 0.35, "armorDamage": 0.60, "velocity": 830, "mass": 9.6,  "bc": 0.400 },
+    "ammo_54r_ap":   { "damage": 70,  "penetration": 60, "pellets": 1, "bleed": 0.30, "armorDamage": 0.75, "velocity": 810, "mass": 10.4, "bc": 0.420 },
+    "ammo_12_buck":  { "damage": 28,  "penetration": 5,  "pellets": 8, "pelletSpread": 3.2, "bleed": 0.10, "armorDamage": 0.25, "velocity": 400, "mass": 3.5, "bc": 0.040 },
+    "ammo_12_slug":  { "damage": 120, "penetration": 25, "pellets": 1, "bleed": 0.40, "armorDamage": 0.70, "velocity": 430, "mass": 28,  "bc": 0.080 }
   }
 }

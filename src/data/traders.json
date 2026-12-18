@@ -29,6 +29,15 @@
         ["battery",2,1.2],["hazmat",2,1.25],
         ["gpu",3,1.3]
       ]
+    },
+    "gunsmith": {
+      "name": "총포공 '세묜'", "desc": "봉쇄 전엔 사냥총 수리점을 했다. 지금은 녹슨 총을 다시 쏘게 만드는 게 일이다. 총과 부품만 사고판다.",
+      "buyRate": 0.65, "buys": ["weapon","mag","mod"],
+      "sells": [
+        ["smg_ks9",1,1.2],["mag_ks30",1,1.2],["grip_vert",1,1.2],["muzzle_fh762",1,1.2],["scope_dot",1,1.25],["stock_ak_fold",1,1.2],["stock_ks9",1,1.2],
+        ["rifle_m91",2,1.25],["ammo_54r_lps",2,1.25],["muzzle_sup9",2,1.3],["grip_angled",2,1.25],["stock_ak_heavy",2,1.25],["scope_4x",2,1.3],["mag_ak45",2,1.3],
+        ["ammo_54r_ap",3,1.35],["muzzle_sup762",3,1.35],["muzzle_sup54r",3,1.35],["muzzle_brake762",3,1.3],["stock_m91_sniper",3,1.3]
+      ]
     }
   },
   "secureUpgrades": [

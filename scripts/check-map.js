@@ -1,13 +1,75 @@
 // 맵 갇힘 검사: 모든 스폰에서 조건 없는 탈출구까지 갈 수 있는지, 스폰 80m 안에 적이 없는지,
-// 다리를 내리면 강 건너로 갈 수 있는지 확인한다.  npm run check-map
+// 다리를 내리면 강 건너로 갈 수 있는지, 언덕·엄폐물이 건물·도로·상자를 덮지 않는지 확인한다.  npm run check-map
 import map from '../src/data/map_riverside.json' with { type: 'json' };
-import { allBoxes } from '../src/raid/mapgeom.js';
+import { allBoxes, coverBoxes, CONTAINER_SIZES } from '../src/raid/mapgeom.js';
 import { NavGrid } from '../src/raid/navgrid.js';
+import { Terrain } from '../src/raid/terrain.js';
+import { CollisionWorld } from '../src/raid/collision.js';
 
 let fail = 0;
 const ok = (c, msg) => { console.log(`${c ? '통과' : '실패'}  ${msg}`); if (!c) fail++; };
-const boxes = allBoxes(map);
-const nav = new NavGrid(map.bounds, 1);
+const terrain = new Terrain(map);
+const boxes = allBoxes(map, terrain);
+const nav = new NavGrid(map.bounds, 1, terrain);
+
+// ---- 지형: 평평해야 하는 곳 ----
+const flatErr = [];
+const flat = (what, x0, z0, x1, z1) => { const [, hi] = terrain.rangeIn(x0, z0, x1, z1); if (hi > 0.05) flatErr.push(`${what} (${x0.toFixed(0)},${z0.toFixed(0)}) 땅 높이 ${hi.toFixed(2)}m`); };
+const flatC = (what, x, z, r) => flat(what, x - r, z - r, x + r, z + r);
+for (const b of map.buildings) flat(`건물 ${b.name}`, b.x0 - 1.5, b.z0 - 1.5, b.x1 + 1.5, b.z1 + 1.5);
+for (const [x0, z0, x1, z1] of map.roads) flat('도로', x0, z0, x1, z1);
+for (const b of map.boxes) flat(`상자 ${b.name || b.mat}`, b.min[0] - 0.5, b.min[2] - 0.5, b.max[0] + 0.5, b.max[2] + 0.5);
+for (const c of map.containers) flatC(`파밍 ${c.type}`, c.pos[0], c.pos[2], 1.2);
+for (const it of map.interactables) flatC(it.name, it.pos[0], it.pos[2], 3);
+for (const e of map.extracts) flatC(`탈출구 ${e.name}`, e.pos[0], e.pos[1], e.radius);
+for (const s of map.playerSpawns) flatC('스폰', s.pos[0], s.pos[1], 3);
+for (const e of map.enemies) flatC(`적 ${e.faction}`, e.pos[0], e.pos[1], 1);
+for (const p of [map.monster.home, ...map.monster.roamingSpawns]) flatC('변이체', p[0], p[1], 2);
+for (const [x, z] of map.corpses || []) flatC('시체', x, z, 1.5);
+for (const t of map.landmarks) flatC(t.name, t.pos[0], t.pos[1], t.radius + 2);
+for (const d of map.darkZones) flat(d.name, d.min[0], d.min[1], d.max[0], d.max[1]);
+const r = map.river;
+flat('강', r.x0 - 1, map.bounds[0], r.x1 + 1, map.bounds[1]);
+for (const c of r.crossings) flat(c.name, r.x0 - 6, c.z0 - 2, r.x1 + 6, c.z1 + 2);
+ok(flatErr.length === 0, `언덕이 건물·도로·상자·스폰을 덮지 않음${flatErr.length ? '\n      ' + flatErr.join('\n      ') : ''}`);
+let maxSlope = 0;
+for (let z = map.bounds[0]; z < map.bounds[1]; z += 1) for (let x = map.bounds[0]; x < map.bounds[1]; x += 1) maxSlope = Math.max(maxSlope, terrain.slope(x, z));
+ok(maxSlope < 0.9, `가장 가파른 비탈 ${(Math.atan(maxSlope) * 180 / Math.PI).toFixed(0)}° (걸어 오를 수 있게 42° 미만)`);
+
+// ---- 엄폐물: 길·문·상자를 막지 않음 ----
+const overlap = (a0, a1, b0, b1, m = 0) => a0[0] < b1[0] + m && a1[0] > b0[0] - m && a0[2] < b1[2] + m && a1[2] > b0[2] - m;
+const coverErr = [];
+for (const cb of coverBoxes(map, terrain)) {
+  const at = `엄폐물 ${cb.mat} (${cb.min[0].toFixed(0)},${cb.min[2].toFixed(0)})`;
+  for (const [x0, z0, x1, z1] of map.roads) if (cb.mat !== 'barrier' && overlap(cb.min, cb.max, [x0, 0, z0], [x1, 0, z1])) coverErr.push(`${at} 이(가) 도로 위`);
+  for (const b of map.buildings) if (overlap(cb.min, cb.max, [b.x0, 0, b.z0], [b.x1, 0, b.z1], 1.5)) coverErr.push(`${at} 이(가) ${b.name}에 붙음`);
+  for (const c of map.containers) { const [w, , d] = CONTAINER_SIZES[c.type] || [1, 1, 1]; if (overlap(cb.min, cb.max, [c.pos[0] - w / 2, 0, c.pos[2] - d / 2], [c.pos[0] + w / 2, 0, c.pos[2] + d / 2], 1)) coverErr.push(`${at} 이(가) 파밍 상자 ${c.type} 막음`); }
+  for (const b of map.boxes) if (overlap(cb.min, cb.max, b.min, b.max, 0.8)) coverErr.push(`${at} 이(가) ${b.name || b.mat}와 겹침`);
+  for (const e of map.extracts) if (overlap(cb.min, cb.max, [e.pos[0] - e.radius, 0, e.pos[1] - e.radius], [e.pos[0] + e.radius, 0, e.pos[1] + e.radius])) coverErr.push(`${at} 이(가) 탈출구 ${e.name} 안`);
+  for (const s of map.playerSpawns) if (overlap(cb.min, cb.max, [s.pos[0] - 4, 0, s.pos[1] - 4], [s.pos[0] + 4, 0, s.pos[1] + 4])) coverErr.push(`${at} 이(가) 스폰 옆`);
+}
+ok(coverErr.length === 0, `엄폐물이 길·건물·상자·탈출구를 막지 않음${coverErr.length ? '\n      ' + coverErr.join('\n      ') : ''}`);
+
+// ---- 시야: 아무 데서나 선 채로 사방을 봤을 때 트인 거리 ----
+{
+  const col = new CollisionWorld(allBoxes(map, terrain), map.bounds, terrain);
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const open = [];
+  for (let n = 0; n < 300; n++) {
+    const x = -240 + rnd() * 480, z = -240 + rnd() * 480;
+    if (x > r.x0 - 2 && x < r.x1 + 2) continue;
+    if (map.buildings.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)) continue;
+    const eye = [x, terrain.height(x, z) + 1.6, z];
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2, d = [Math.cos(a), 0, Math.sin(a)];
+      const hit = col.raycast(eye, d, 250, null);
+      open.push(hit ? hit.t : 250);
+    }
+  }
+  open.sort((a, b) => a - b);
+  const med = open[open.length >> 1], far = open.filter((t) => t >= 150).length / open.length;
+  console.log(`정보  눈높이 시야: 중간값 ${med.toFixed(0)}m, 150m 넘게 트인 방향 ${(far * 100).toFixed(0)}%`);
+}
 const t0 = Date.now();
 nav.build(boxes);
 console.log(`내비 격자 ${nav.n}×${nav.n}, 만드는 데 ${Date.now() - t0}ms`);

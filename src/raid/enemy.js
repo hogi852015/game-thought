@@ -28,7 +28,7 @@ export class Enemy {
     this.f = ENEMIES.factions[spec.faction];
     this.home = [spec.pos[0], spec.pos[1]];
     this.patrolRadius = spec.patrolRadius ?? 12;
-    this.pos = [spec.pos[0], 0, spec.pos[1]];
+    this.pos = [spec.pos[0], raid.col.groundAt(spec.pos[0], spec.pos[1]), spec.pos[1]];
     this.vel = [0, 0, 0];
     this.yaw = rand(0, Math.PI * 2);
     this.moveState = { onGround: true };
@@ -135,20 +135,20 @@ export class Enemy {
     } else this.aware = Math.max(0, this.aware - dt * AI.detectDecayPerSecond);
     this.canSee = see && this.aware >= 1;
     if (this.canSee) { this.seenAt = raid.time; this.lastKnown = [pl.pos[0], pl.pos[1], pl.pos[2]]; }
-    else if (see && this.aware > 0.35) { this.heardAt = [pl.pos[0], 0, pl.pos[2]]; this.heardTime = raid.time; } // 뭔가 봤다: 의심
+    else if (see && this.aware > 0.35) { this.heardAt = [pl.pos[0], pl.pos[1], pl.pos[2]]; this.heardTime = raid.time; } // 뭔가 봤다: 의심
   }
   hear(pos, kind, radius) {
     if (this.dead) return;
-    this.heardAt = [pos[0], 0, pos[2]]; this.heardTime = this.raid.time;
+    this.heardAt = [pos[0], this.raid.col.groundAt(pos[0], pos[2]), pos[2]]; this.heardTime = this.raid.time;
     if (kind === 'gunshot' && this.state === 'combat') return;
-    if (kind === 'ally') { this.lastKnown = [pos[0], 0, pos[2]]; this.aware = Math.max(this.aware, 0.7); }
+    if (kind === 'ally') { this.lastKnown = [pos[0], this.raid.col.groundAt(pos[0], pos[2]), pos[2]]; this.aware = Math.max(this.aware, 0.7); }
   }
   onHit(fromPos, part) {
     this.lastHurt = this.raid.time;
     this.damageWindow += 1;
     this.flinch = 1;
     this.aware = Math.max(this.aware, 0.9);
-    this.lastKnown = [fromPos[0], 0, fromPos[2]];
+    this.lastKnown = [fromPos[0], this.raid.col.groundAt(fromPos[0], fromPos[2]), fromPos[2]];
     if (this.state !== 'combat' && this.state !== 'retreat') this.queued = 'combat';
     if (chance(0.4)) this.bark('hit');
   }
@@ -273,7 +273,7 @@ export class Enemy {
       const p = [this.pos[0] + Math.cos(a) * r, 0, this.pos[2] + Math.sin(a) * r];
       const [cx, cz] = raid.nav.toCell(p[0], p[2]);
       if (!raid.nav.walkable(cx, cz)) continue;
-      if (raid.col.lineClear(pe, [p[0], 1.2, p[2]])) continue;
+      if (raid.col.lineClear(pe, [p[0], raid.col.groundAt(p[0], p[2]) + 1.2, p[2]])) continue;
       if (this.f.holdZone && this.outOfLeash(p)) continue;
       const d = r + Math.hypot(p[0] - pe[0], p[2] - pe[2]) * 0.1;
       if (d < bestD) { bestD = d; best = p; }
@@ -300,7 +300,7 @@ export class Enemy {
   fireAt(target, suppress) {
     const raid = this.raid, pl = raid.player;
     const o = [this.pos[0] + Math.cos(this.yaw) * 0.15, this.pos[1] + 1.45, this.pos[2] - Math.sin(this.yaw) * 0.15];
-    const tp = suppress ? [target[0], 1.1, target[2]] : [pl.pos[0], pl.pos[1] + pl.eyeHeight() - 0.5, pl.pos[2]];
+    const tp = suppress ? [target[0], this.raid.col.groundAt(target[0], target[2]) + 1.1, target[2]] : [pl.pos[0], pl.pos[1] + pl.eyeHeight() - 0.5, pl.pos[2]];
     const d = Math.hypot(tp[0] - o[0], tp[2] - o[2]);
     // 일부러 빗나감: 교전 처음 2발은 70% 확률로 빗나간다
     let missOffset = 0;

@@ -13,7 +13,7 @@ export class Monster {
   constructor(raid, home, { dormantFor = 0 } = {}) {
     this.raid = raid;
     this.home = home;
-    this.pos = [home[0], 0, home[1]]; this.vel = [0, 0, 0]; this.yaw = 0; this.moveState = { onGround: true };
+    this.pos = [home[0], raid.col.groundAt(home[0], home[1]), home[1]]; this.vel = [0, 0, 0]; this.yaw = 0; this.moveState = { onGround: true };
     this.hp = M.hp; this.dead = false;
     this.state = dormantFor > 0 ? 'dormant' : 'wander';
     this.dormantT = dormantFor; this.warned = false;
@@ -47,13 +47,13 @@ export class Monster {
     if (['wander', 'stalk'].includes(this.state)) { this.target = [pos[0], 0, pos[2]]; if (this.state === 'wander') { this.setState('stalk'); playUI('growl', this.pos); } }
   }
   update(dt) {
-    if (this.dead) { this.deathT = Math.min(1, (this.deathT || 0) + dt * 1.5); this.model.rotation.z = this.deathT * 1.4; this.model.position.y = -0.1 * this.deathT; return; }
+    if (this.dead) { this.deathT = Math.min(1, (this.deathT || 0) + dt * 1.5); this.model.rotation.z = this.deathT * 1.4; this.model.position.y = this.pos[1] - 0.1 * this.deathT; return; }
     const raid = this.raid, pl = raid.player;
     this.t += dt; this.stateT += dt;
     this.recentDamage = this.recentDamage.filter(([t]) => raid.time - t < M.retreatWindow);
     let speed = 0, goal = null;
     const d = this.distToPlayer();
-    const canSee = d < (raid.inDark(pl.pos[0], pl.pos[2]) && !pl.flashlight ? 18 : 35) && raid.col.lineClear([this.pos[0], 1.5, this.pos[2]], pl.eye());
+    const canSee = d < (raid.inDark(pl.pos[0], pl.pos[2]) && !pl.flashlight ? 18 : 35) && raid.col.lineClear([this.pos[0], this.pos[1] + 1.5, this.pos[2]], pl.eye());
     switch (this.state) {
       case 'dormant': {
         this.dormantT -= dt;

@@ -62,7 +62,8 @@ export class Effects {
         if (hit) { const n = hit.normal; const v = gr.vel; const dot = v.x * n[0] + v.y * n[1] + v.z * n[2]; v.x -= 1.6 * dot * n[0]; v.y -= 1.6 * dot * n[1]; v.z -= 1.6 * dot * n[2]; v.multiplyScalar(0.45); playUI('bounce', [p.x, p.y, p.z]); }
         else p.copy(next);
       }
-      if (p.y < 0.06) { p.y = 0.06; if (gr.vel.y < 0) { gr.vel.y *= -0.3; gr.vel.x *= 0.6; gr.vel.z *= 0.6; } }
+      const gy = col.groundAt(p.x, p.z) + 0.06;
+      if (p.y < gy) { p.y = gy; if (gr.vel.y < 0) { gr.vel.y *= -0.3; gr.vel.x *= 0.6; gr.vel.z *= 0.6; } }
       if (gr.fuse <= 0) { this.raid.explode([p.x, p.y, p.z], gr.thrower); this.scene.remove(gr.mesh); }
     }
     this.grenades = this.grenades.filter((g) => g.fuse > 0);

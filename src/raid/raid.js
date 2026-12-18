@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { BAL, MAPS, ITEMS, ENEMIES, LOOT } from '../core/data.js';
 import { allBoxes, CONTAINER_SIZES } from './mapgeom.js';
 import { CollisionWorld } from './collision.js';
+import { Terrain } from './terrain.js';
 import { NavGrid } from './navgrid.js';
 import { buildWorld } from './world.js';
 import { Player } from './player.js';
@@ -35,12 +36,13 @@ export class Raid {
     this.scene.add(this.camera);
     this.updateFov();
 
-    this.boxes = allBoxes(this.map);
-    this.col = new CollisionWorld(this.boxes, this.map.bounds);
-    this.nav = new NavGrid(this.map.bounds, 1);
+    this.terrain = new Terrain(this.map);
+    this.boxes = allBoxes(this.map, this.terrain);
+    this.col = new CollisionWorld(this.boxes, this.map.bounds, this.terrain);
+    this.nav = new NavGrid(this.map.bounds, 1, this.terrain);
     this.nav.build(this.boxes);
     for (const z of this.map.radZones) this.nav.addCostCircle(z.pos[0], z.pos[1], z.radius, z.rate * 2);
-    this.world = buildWorld(this.scene, this.map, this.boxes);
+    this.world = buildWorld(this.scene, this.map, this.boxes, this.terrain);
 
     // 손전등
     this.flashlight = new THREE.SpotLight('#fff4dd', 0, 38, deg(24), 0.45, 1.4);
@@ -112,7 +114,7 @@ export class Raid {
   }
   enemyStep(e, loud = 1) {
     const inB = this.map.buildings.some((b) => e.pos[0] > b.x0 && e.pos[0] < b.x1 && e.pos[2] > b.z0 && e.pos[2] < b.z1);
-    playStep(inB ? 'concrete' : 'dirt', [e.pos[0], 0.1, e.pos[2]], (e.speedNow > 4 ? 1.3 : 0.9) * loud);
+    playStep(inB ? 'concrete' : 'dirt', [e.pos[0], e.pos[1] + 0.1, e.pos[2]], (e.speedNow > 4 ? 1.3 : 0.9) * loud);
   }
 
   // ---------- 사격 ----------

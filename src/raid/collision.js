@@ -1,9 +1,13 @@
 // 축 정렬 상자(AABB) 충돌 세계: 캐릭터 이동(계단 오르기, 중력), 총알 레이캐스트, 시야 검사.
+// terrain(높낮이 지형)이 있으면 바닥 높이와 시야·총알 가림에도 쓴다.
+import { TERRAIN_BOX } from './terrain.js';
+
 const CELL = 8;
 
 export class CollisionWorld {
-  constructor(boxes, bounds) {
+  constructor(boxes, bounds, terrain = null) {
     this.boxes = boxes;
+    this.terrain = terrain;
     this.lo = bounds[0] - 4;
     this.n = Math.ceil((bounds[1] - bounds[0] + 8) / CELL);
     this.cells = Array.from({ length: this.n * this.n }, () => []);
@@ -82,6 +86,7 @@ export class CollisionWorld {
     }
     // 수직: 발밑 가장 높은 바닥
     let ground = state.groundBase ?? 0;
+    if (this.terrain) ground = Math.max(ground, this.terrain.height(pos[0], pos[2]));
     for (const b of near) {
       if (!b.move) continue;
       if (b.max[1] > pos[1] + stepHeight + 0.01) continue;
@@ -100,7 +105,7 @@ export class CollisionWorld {
     if (pos[1] <= ground) {
       if (!wasGround) fell = (state.peakY ?? pos[1]) - ground;
       pos[1] = ground; vel[1] = 0; state.onGround = true; state.peakY = ground;
-    } else if (pos[1] - ground < 0.08 && vel[1] <= 0 && wasGround) {
+    } else if (pos[1] - ground < 0.08 + Math.hypot(dx, dz) * 1.2 && vel[1] <= 0 && wasGround) {
       pos[1] = ground; vel[1] = 0; state.onGround = true; // 내리막에서 붙어 있기
     } else {
       state.onGround = false;
@@ -108,6 +113,9 @@ export class CollisionWorld {
     }
     return { onGround: state.onGround, groundY: ground, fell };
   }
+
+  /** 땅 높이 (지형 없으면 0) */
+  groundAt(x, z) { return this.terrain ? this.terrain.height(x, z) : 0; }
 
   /** 레이캐스트(총알 막는 상자만). 가장 가까운 맞은 상자 { t, box, normal } 또는 null */
   raycast(o, d, maxDist, filter = 'shot') {
@@ -131,6 +139,10 @@ export class CollisionWorld {
         }
       } else if ((cx < 0 && stepX < 0) || (cz < 0 && stepZ < 0) || (cx >= this.n && stepX > 0) || (cz >= this.n && stepZ > 0)) break;
       if (tMX < tMZ) { tCell = tMX; tMX += tDX; cx += stepX; } else { tCell = tMZ; tMZ += tDZ; cz += stepZ; }
+    }
+    if (this.terrain) {
+      const th = this.terrain.raycast(o, d, bestT);
+      if (th && th.t < bestT) best = { t: th.t, box: TERRAIN_BOX, normal: th.normal };
     }
     return best;
   }

@@ -74,6 +74,7 @@ export class HideoutWalk {
 
   // ---------- 레이드 인터페이스(플레이어·총 코드가 부르는 것) ----------
   inDark() { return false; }
+  insideAt() { return true; } // 역 전체가 지하(발소리·총소리 울림)
   radRateAt() { return 0; }
   hasPower() { return this.power; }
   emitSound() {}

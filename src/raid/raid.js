@@ -8,7 +8,7 @@ import { MultiNav } from './multinav.js';
 import { buildWorld } from './world.js';
 import { Player } from './player.js';
 import { WeaponHandler } from './weapons.js';
-import { Enemy, HITBOXES, slab } from './enemy.js';
+import { Enemy, HITBOXES, slab, hitNormal } from './enemy.js';
 import { Monster } from './monster.js';
 import { Effects } from './effects.js';
 import { resolveHit, armorForPart } from '../sim/combat.js';
@@ -95,7 +95,7 @@ export class Raid {
     const arrive = carry && this.map.transitArrivals?.[carry.arrive];
     const spawn = arrive || this.map.playerSpawns[Math.floor(Math.random() * this.map.playerSpawns.length)];
     // 두 번째 캐릭터는 본 캐릭터와 체력·피폭을 따로 쓴다(매번 멀쩡한 몸으로 시작). 트랜짓은 몸을 그대로 가져온다(출혈·골절 포함)
-    this.player = new Player(this, spawn, scav ? { health: null, dose: 0 } : carry ? { body: carry.body, dose: carry.dose } : profile);
+    this.player = new Player(this, spawn, scav ? { health: null, dose: 0 } : carry ? { body: carry.body, dose: carry.dose, energy: carry.energy, hydration: carry.hydration } : profile);
     this.effects = new Effects(this);
     this.weapons = new WeaponHandler(this);
     this.enemies = this.map.enemies.map((s, i) => new Enemy(this, s, i));
@@ -235,7 +235,9 @@ export class Raid {
       b.life += h; b.dist += len;
       if (len <= 1e-6) continue;
       const d = [(b.pos[0] - p0[0]) / len, (b.pos[1] - p0[1]) / len, (b.pos[2] - p0[2]) / len];
-      if (this.segmentHit(b, p0, d, len)) { b.dead = true; break; }
+      const hit = this.segmentHit(b, p0, d, len);
+      if (hit === 'ricochet') continue; // 튕긴 탄은 꺾인 방향으로 계속 난다
+      if (hit) { b.dead = true; break; }
       if (b.life > BALL.maxLife || b.dist > BALL.maxRange) b.dead = true;
       else if (b.pos[0] < B[0] - 60 || b.pos[0] > B[1] + 60 || b.pos[2] < B[0] - 60 || b.pos[2] > B[1] + 60 || b.pos[1] < -40) b.dead = true;
     }
@@ -243,16 +245,19 @@ export class Raid {
   /** 선분 하나 검사. 맞으면 true */
   segmentHit(b, origin, dir, len) {
     const wh = this.col.raycast(origin, dir, len);
-    let bestT = wh ? wh.t : len, target = null, part = null;
-    if (b.shooter === 'player') {
+    let bestT = wh ? wh.t : len, target = null, part = null, normal = null;
+    // 튕긴 탄은 누구에게나 맞을 수 있다(방금 튕겨 낸 몸만 빼고)
+    if (b.shooter === 'player' || b.bounces) {
       for (const e of [...this.enemies, ...this.monsters]) {
+        if (e === b.ignore) continue;
         const h = e.hitTest(origin, dir, bestT);
-        if (h && h.t < bestT) { bestT = h.t; target = e; part = h.part; }
+        if (h && h.t < bestT) { bestT = h.t; target = e; part = h.part; normal = h.normal; }
       }
-    } else {
-      const h = this.playerHitTest(origin, dir, bestT);
-      if (h) { bestT = h.t; target = 'player'; part = h.part; }
-      else if (!b.whizzed) this.nearMiss(origin, dir, bestT, b);
+    }
+    if (b.shooter !== 'player' || b.bounces) {
+      const h = b.ignore === 'player' ? null : this.playerHitTest(origin, dir, bestT);
+      if (h) { bestT = h.t; target = 'player'; part = h.part; normal = h.normal; }
+      else if (!b.whizzed && b.shooter !== 'player') this.nearMiss(origin, dir, bestT, b);
     }
     if (!target && !wh) return false;
     const end = [origin[0] + dir[0] * bestT, origin[1] + dir[1] * bestT, origin[2] + dir[2] * bestT];
@@ -260,9 +265,23 @@ export class Raid {
     const speed = Math.hypot(b.vel[0], b.vel[1], b.vel[2]);
     const speedK = speedFactor(b.ammoId, speed);
     const dist = Math.hypot(end[0] - b.origin[0], end[1] - b.origin[1], end[2] - b.origin[2]);
-    if (target === 'player') this.hitPlayer(part, b.ammoId, speedK, b.origin, b.shooter);
-    else if (target) this.hitEnemy(target, part, b.ammoId, speedK, end, { dist, weaponId: b.weaponId, suppressed: b.suppressed });
-    else {
+    // 입사각: 맞은 면의 수직과 탄 방향 사이 각(도). 0 = 정면, 90 = 스침
+    const incidence = normal ? Math.acos(Math.min(1, Math.abs(dir[0] * normal[0] + dir[1] * normal[1] + dir[2] * normal[2]))) * 180 / Math.PI : null;
+    let r = null;
+    if (target === 'player') r = this.hitPlayer(part, b.ammoId, speedK, b.origin, b.shooter, incidence);
+    else if (target) r = this.hitEnemy(target, part, b.ammoId, speedK, end, { dist, weaponId: b.weaponId, suppressed: b.suppressed, incidence, byPlayer: b.shooter === 'player', from: b.origin });
+    if (r?.ricochet && (b.bounces || 0) < BAL.armor.ricochetMaxBounces) {
+      // 반사: d - 2(d·n)n, 속도는 일부만 남는다
+      const dn = dir[0] * normal[0] + dir[1] * normal[1] + dir[2] * normal[2];
+      const nd = [dir[0] - 2 * dn * normal[0], dir[1] - 2 * dn * normal[1], dir[2] - 2 * dn * normal[2]];
+      const sp = speed * BAL.armor.ricochetSpeedKeep;
+      b.vel = [nd[0] * sp, nd[1] * sp, nd[2] * sp];
+      b.pos = [end[0] + nd[0] * 0.02, end[1] + nd[1] * 0.02, end[2] + nd[2] * 0.02];
+      b.bounces = (b.bounces || 0) + 1; b.ignore = target;
+      this.effects.impact(end, normal, 'metal');
+      return 'ricochet';
+    }
+    if (!target) {
       this.effects.impact(end, wh.normal, wh.box.mat);
       // 적 탄이 바로 옆 벽·땅에 박혀도 움찔한다
       if (b.shooter !== 'player') {
@@ -307,36 +326,41 @@ export class Raid {
       const min = h.c.map((v, i) => v - h.s[i] / 2), max = h.c.map((v, i) => v + h.s[i] / 2);
       const sx = leanX * (leanK[part] || 0);
       const t = slab([lo[0] - sx, lo[1], lo[2]], ld, min, max, best ? best.t : maxT);
-      if (t != null) best = { t, part };
+      if (t != null) best = { t, part, sx };
     }
+    if (best) best.normal = hitNormal(best.part, [lo[0] - best.sx, lo[1], lo[2]], ld, best.t, p.yaw);
     return best;
   }
   /** info = { dist, weaponId, suppressed }: 처치 퀘스트(거리·총·소음기 조건)에 쓴다 */
   hitEnemy(e, part, ammoId, speedK, point, info = {}) {
-    e.lastPlayerHit = info;
+    const byPlayer = info.byPlayer !== false;
+    if (byPlayer) e.lastPlayerHit = info;
     if (e instanceof Monster) {
       const r = resolveHit({ ammoId, part, armorInst: null, speedK });
       e.takeDamage(r.damage, part);
       playHit('monster', point);
       this.effects.impact(point, [0, 0.5, 0], 'blood');
-      return;
+      return r;
     }
     const armor = part === 'thorax' ? e.armor : part === 'head' ? e.helmet : null;
-    const r = resolveHit({ ammoId, part, armorInst: armor, speedK });
+    const r = resolveHit({ ammoId, part, armorInst: armor, speedK, incidence: info.incidence });
     e.body.applyDamage(part, r.damage, '총상');
     if (r.bleed) e.body.addBleed(part);
     if (r.fracture) e.body.addFracture(part);
     playHit(r.blocked ? (part === 'head' ? 'helmet' : 'armor') : part === 'head' ? 'head' : 'flesh', point);
     this.effects.impact(point, [0, 0.4, 0], r.blocked ? 'metal' : 'blood');
-    this.makeSquadHostile(e);
-    e.onHit(this.player.pos, part, r);
-    if (e.body.dead && !e.dead) e.die('총상');
+    // 적이 쏜 탄이 튕겨서 다른 적에게 맞은 경우: 플레이어 탓으로 돌리지 않는다
+    if (byPlayer) this.makeSquadHostile(e);
+    e.onHit(byPlayer ? this.player.pos : info.from, part, r);
+    if (e.body.dead && !e.dead) e.die(byPlayer ? '총상' : '도탄');
+    return r;
   }
-  hitPlayer(part, ammoId, speedK, from, shooter) {
+  hitPlayer(part, ammoId, speedK, from, shooter, incidence = null) {
     const p = this.player;
     const armor = armorForPart(this.loadout.equip, part);
-    const r = resolveHit({ ammoId, part, armorInst: armor, speedK });
-    const cause = `${shooter?.f?.name || '적'}의 총격 (${BAL.body.parts[part].name})`;
+    const r = resolveHit({ ammoId, part, armorInst: armor, speedK, incidence });
+    if (r.ricochet) this.hud.note(part === 'head' ? '헬멧에 맞고 탄이 튕겨 나갔다' : '방탄판에 비스듬히 맞고 튕겨 나갔다', 2);
+    const cause = shooter === 'player' ? `자기 탄의 도탄 (${BAL.body.parts[part].name})` : `${shooter?.f?.name || '적'}의 총격 (${BAL.body.parts[part].name})`;
     p.body.applyDamage(part, r.damage, cause);
     if (r.bleed) p.body.addBleed(part);
     if (r.fracture) p.body.addFracture(part);
@@ -347,6 +371,7 @@ export class Raid {
     this.hud.damage(from, p, r);
     p.lastHurt = this.time;
     p.addSuppression(BAL.suppression.perHit);
+    return r;
   }
   monsterClaw(m) {
     const p = this.player;
@@ -382,6 +407,7 @@ export class Raid {
     }
   }
   onEnemyKilled(e, cause) {
+    if (cause === '도탄') return; // 적 탄이 튕겨 죽은 건 플레이어 처치가 아니다
     this.kills++;
     this.profile.stats.kills++;
     // 플레이어가 죽인 것만 (수류탄은 적만 던진다). 두 번째 캐릭터는 퀘스트 목표에 안 들어간다
@@ -595,7 +621,7 @@ export class Raid {
     const dose = p.dose + (masked ? 0 : T.tunnelDose);
     const timeLeft = Math.min(T.timeCap, this.timeLeft - secs + T.timeAdd);
     if (this.timeLeft - secs <= 0) { this.endRaid('mia', '침수 터널 안에서 시간이 다 됐다'); return; }
-    this.endRaid('transit', it.name, { to: it.to, arrive: it.arrive, tunnelSeconds: secs, masked, carry: { body: p.body, dose, timeLeft, kills: this.kills, events: this.events, moves: this.moves + 1, arrive: it.arrive, elapsed: this.elapsedBefore + this.time + secs, sent: (this.carry?.sent || 0) + this.sentCount } });
+    this.endRaid('transit', it.name, { to: it.to, arrive: it.arrive, tunnelSeconds: secs, masked, carry: { body: p.body, dose, energy: p.energy, hydration: p.hydration, timeLeft, kills: this.kills, events: this.events, moves: this.moves + 1, arrive: it.arrive, elapsed: this.elapsedBefore + this.time + secs, sent: (this.carry?.sent || 0) + this.sentCount } });
   }
   startGenerator() {
     const g = carryGrids(this.loadout, { includeSecure: true });
@@ -854,7 +880,7 @@ export class Raid {
     if (result !== 'dead') this.flushSendBox();
     const p = this.player;
     this.weapons.stopLoading?.(false);
-    this.app.onRaidEnd({ scav: this.scav, result, detail, kills: this.kills, time: this.elapsedBefore + this.time, dose: p.dose, body: p.body, events: this.events, mapId: this.mapId, moves: this.moves, ...extra });
+    this.app.onRaidEnd({ scav: this.scav, result, detail, kills: this.kills, time: this.elapsedBefore + this.time, dose: p.dose, body: p.body, energy: p.energy, hydration: p.hydration, events: this.events, mapId: this.mapId, moves: this.moves, ...extra });
   }
   dispose() {
     this.scene.traverse((o) => { o.geometry?.dispose?.(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.map?.dispose?.(); m.dispose?.(); }); });

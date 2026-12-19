@@ -8,6 +8,7 @@ import { loadProfile, saveProfile, resetProfile } from './core/profile.js';
 import { newLoadout, autoInsert, itemValue, carryGrids, EQUIP_SLOTS } from './sim/inventory.js';
 import { notifyQuests } from './sim/quests.js';
 import { Body } from './sim/body.js';
+import { setSurvival } from './sim/survival.js';
 import { Hud } from './ui/hud.js';
 import { InventoryUI } from './ui/inventoryUI.js';
 import { Hideout } from './ui/hideout.js';
@@ -53,6 +54,12 @@ app.extraMenu = (inst, src) => {
   const tid = h.tab === 'traders' ? h.trader : 'neutral';
   if (!h.traderBuys(tid, inst)) return [];
   return [{ label: `팔기 ₽${h.sellPrice(tid, inst).toLocaleString()}`, fn: () => h.sell(inst, src) }];
+};
+// 상인 화면에서 Ctrl+클릭(빠른 이동) = 그 상인에게 팔기
+app.quickMoveHook = (inst, src) => {
+  if (app.raid || app.hideout.tab !== 'traders') return false;
+  app.hideout.sell(inst, src);
+  return true;
 };
 app.onSpecialDrop = (kind, inst, src) => { if (kind === 'sell') app.hideout.sell(inst, src); };
 app.onInventoryChanged = () => { if (!app.raid || app.raid.isHideout) saveProfile(app.profile); };
@@ -139,6 +146,8 @@ app.onRaidEnd = (res) => {
   }
   const endValue = res.result === 'extracted' ? loadoutValue(p.loadout) : itemValueOfGrid(p.loadout.secure);
   p.dose = Math.max(0, res.dose - BAL.radiation.betweenRaidDecay);
+  // 에너지·수분: 나온 순간 값부터 은신처에서 다시 찬다(죽어도 그 값에서)
+  setSurvival(p, res.energy ?? BAL.survival.max, res.hydration ?? BAL.survival.max);
   lines.push(`처치 ${res.kills} · 레이드 시간 ${fmt(res.time)} · 누적 피폭 ${Math.round(res.dose)}`);
   lines.push(`가지고 나온 가치 ₽${Math.round(endValue).toLocaleString()} (들고 간 가치 ₽${Math.round(app.raidStartValue).toLocaleString()})`);
   if (res.events.includes('generator_on')) lines.push('발전기를 돌렸다.');

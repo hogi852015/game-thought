@@ -6,6 +6,8 @@ import { loadoutWeight, carryGrids, consumeItem, findItems, removeFrom } from '.
 import { playStep, playUI } from '../core/audio.js';
 import { clamp, lerp } from '../core/rng.js';
 import { Breath } from '../sim/aim.js';
+import { medLeft, medNeeds, medStep } from '../sim/meds.js';
+import { survivalNow, drainSurvival, survivalStaminaMul } from '../sim/survival.js';
 
 const P = BAL.player;
 
@@ -23,6 +25,10 @@ export class Player {
     if (!profile.body && profile.health) { Object.assign(this.body.hp, profile.health.hp); Object.assign(this.body.max, profile.health.max); }
     this.dose = profile.dose || 0;
     this.iodine = 0;
+    // 에너지·수분: 트랜짓이면 앞 맵 값, 본 캐릭터면 저장값(은신처 회복 반영), 두 번째 캐릭터는 가득
+    const sv = profile.energy != null ? profile : profile.loadout ? survivalNow(profile) : { energy: BAL.survival.max, hydration: BAL.survival.max };
+    this.energy = sv.energy; this.hydration = sv.hydration;
+    this.buffs = []; // 음식 버프 { name, t, ...효과 }
     this.action = null; // 의약품 사용 등 시간 걸리는 행동
     this.stepDist = 0;
     this.speedNow = 0;
@@ -96,7 +102,26 @@ export class Player {
   staminaMax() {
     let m = P.stamina.max;
     for (const t of BAL.radiation.thresholds) if (this.dose >= t.dose && t.staminaMul) m = P.stamina.max * t.staminaMul;
-    return m;
+    return m * survivalStaminaMul(this);
+  }
+  /** 음식 버프 효과를 곱한 값(예: 'swayMul', 'staminaRegenMul') */
+  buffMul(key) { let m = 1; for (const b of this.buffs) if (b[key]) m *= b[key]; return m; }
+  updateSurvival(dt) {
+    if (this.raid.isHideout) return; // 은신처 걷기 중에는 안 준다
+    const dmg = drainSurvival(this, dt, { sprinting: this.sprinting, heavy: this.weight() > P.weight.heavy, contaminated: this.radRate > 0.05 });
+    if (dmg > 0) this.body.applyDamage('thorax', dmg, this.energy <= 0 && this.hydration <= 0 ? '굶주림과 탈수' : this.energy <= 0 ? '굶주림' : '탈수');
+    for (const b of this.buffs) {
+      b.t -= dt;
+      if (b.t <= 0 && b.afterHydration) { this.hydration = Math.max(0, this.hydration + b.afterHydration); this.raid.hud.note(`${b.name} 효과가 끝났다. 목이 마르다`, 2); }
+    }
+    this.buffs = this.buffs.filter((b) => b.t > 0);
+    // 처음 낮아질 때 한 번 알린다
+    const low = BAL.survival.lowAt;
+    for (const [k, name] of [['energy', '배가 고프다'], ['hydration', '목이 마르다']]) {
+      const warnKey = `_warn_${k}`;
+      if (this[k] < low && !this[warnKey]) { this[warnKey] = true; this.raid.hud.note(`${name} (스태미나 감소)`, 3); }
+      if (this[k] >= low + 5) this[warnKey] = false;
+    }
   }
 
   update(dt, input, uiOpen) {
@@ -145,7 +170,7 @@ export class Player {
     // 스태미나
     if (this.sprinting) { this.stamina -= P.stamina.sprintDrain * dt * (this.weight() > P.weight.heavy ? 1.4 : 1); this.staminaDelay = P.stamina.regenDelay; }
     else if (this.staminaDelay > 0) this.staminaDelay -= dt;
-    else this.stamina = Math.min(this.staminaMax(), this.stamina + P.stamina.regen * dt);
+    else this.stamina = Math.min(this.staminaMax(), this.stamina + P.stamina.regen * this.buffMul('staminaRegenMul') * dt);
     this.stamina = Math.max(0, Math.min(this.stamina, this.staminaMax()));
     this.updateBreath(dt, input, uiOpen);
 
@@ -169,6 +194,7 @@ export class Player {
     // 몸 상태
     body.update(dt);
     this.updateRadiation(dt);
+    this.updateSurvival(dt);
     this.updateAction(dt, input);
     if (input.wasPressed('KeyT') && !uiOpen) { this.flashlight = !this.flashlight; playUI('click'); }
     if (body.dead) raid.onPlayerDeath(body.killedBy);
@@ -272,13 +298,18 @@ export class Player {
     const a = this.action;
     if (!a) return;
     if (input.wasPressed('Mouse0') && !this.raid.ui.inventoryOpen && a.cancelOnFire !== false) { this.cancelAction(true); return; }
+    // 구급상자처럼 움직이면 멈추는 행동
+    if (a.cancelOnMove && (['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((k) => input.isDown(k)) || input.wasPressed('Space'))) { a.onStop?.(); this.action = null; return; }
     a.t += dt;
+    if (a.onTick) { if (a.onTick(dt)) this.action = null; return; }
     if (a.t >= a.dur) { this.action = null; a.onDone?.(); }
   }
 
   /** 의약품·방사능 약 사용 */
   useItem(inst, grid) {
     const d = ITEMS[inst.id], b = this.body;
+    if (d.medHp) return this.useMedkit(inst, grid);
+    if (d.type === 'food') return this.eat(inst, grid);
     let ok = false, why = '';
     if (d.stopsBleed && b.bleeding().length) ok = true;
     if (d.fixesFracture) { ok = b.fractured().length > 0; why = '골절이 없다'; }
@@ -309,6 +340,52 @@ export class Player {
     playUI('zip');
   }
 
+  /** 구급상자: 출혈 → (골절) → 가장 다친 부위 순으로 계속 치료. 움직이거나 쏘면 멈추고 쓴 만큼만 깎인다 */
+  useMedkit(inst, grid) {
+    const d = ITEMS[inst.id], b = this.body;
+    if (!medNeeds(b, inst)) { this.raid.hud.note(b.fractured().length && !d.fractureCost ? '이 구급상자로는 골절을 못 고친다' : '치료할 곳이 없다'); return; }
+    const st = {};
+    const finish = (msg) => {
+      if (medLeft(inst) <= 0) { removeFrom(grid, inst); msg = `${d.name}을(를) 다 썼다`; }
+      if (msg) this.raid.hud.note(msg);
+      this.raid.ui.refresh();
+    };
+    const ok = this.startAction({
+      name: d.name, dur: 1, moveMul: 0, cancelOnMove: true,
+      label: () => `${d.name} 치료 중 (남은 ${Math.ceil(medLeft(inst))}) · 움직이면 멈춘다`,
+      progress: () => medLeft(inst) / d.medHp,
+      onTick: (dt) => {
+        if (!grid.items.includes(inst)) return true;
+        const r = medStep(b, inst, st, dt);
+        if (r.note) this.raid.hud.note(r.note, 1.5);
+        if (r.done) { finish(`${d.name}: 치료 끝`); return true; }
+        return false;
+      },
+      onStop: () => finish(`${d.name}: 치료를 멈췄다`),
+    });
+    if (ok) playUI('zip'); else this.raid.hud.note('다른 행동 중이다');
+  }
+  /** 음식·음료: 게이지 회복 + 버프 */
+  eat(inst, grid) {
+    const d = ITEMS[inst.id];
+    const ok = this.startAction({
+      name: d.name, dur: d.useTime, moveMul: 0.7,
+      onDone: () => {
+        if (!grid.items.includes(inst)) return;
+        const max = BAL.survival.max;
+        if (d.energy) this.energy = Math.max(0, Math.min(max, this.energy + d.energy));
+        if (d.hydration) this.hydration = Math.max(0, Math.min(max, this.hydration + d.hydration));
+        if (d.painkillerSeconds) this.body.painkiller = Math.max(this.body.painkiller, d.painkillerSeconds);
+        if (d.doseReduce) this.dose = Math.max(0, this.dose - d.doseReduce);
+        if (d.buff) { this.buffs = this.buffs.filter((x) => x.name !== d.buff.name); this.buffs.push({ ...d.buff, t: d.buff.seconds }); }
+        removeFrom(grid, inst);
+        this.raid.hud.note(`${d.name}을(를) ${d.energy > (d.hydration || 0) ? '먹었다' : '마셨다'}`);
+        this.raid.ui.refresh();
+      },
+    });
+    if (ok) playUI('zip'); else this.raid.hud.note('다른 행동 중이다');
+  }
+
   /** H키: 지금 가장 필요한 치료를 알아서 한다 */
   quickHeal() {
     const grids = carryGrids(this.loadout);
@@ -316,8 +393,8 @@ export class Player {
     const find = (pred) => findItems(grids, (o) => pred(ITEMS[o.id]))[0];
     let pick = null;
     if (b.bleeding().length) pick = find((d) => d.id === 'tourniquet') || find((d) => d.id === 'bandage') || find((d) => d.stopsBleed);
-    if (!pick && b.fractured().length) pick = find((d) => d.fixesFracture);
-    if (!pick && b.total() < b.maxTotal() - 5) pick = find((d) => d.heal);
+    if (!pick && b.fractured().length) pick = find((d) => d.fixesFracture && !d.medHp) || find((d) => d.fractureCost);
+    if (!pick && b.total() < b.maxTotal() - 5) pick = find((d) => d.medHp) || find((d) => d.heal);
     if (!pick) { this.raid.hud.note(b.bleeding().length || b.fractured().length ? '맞는 의약품이 없다' : '치료할 곳이 없다'); return; }
     this.useItem(pick.inst, pick.grid);
   }

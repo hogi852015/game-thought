@@ -342,7 +342,22 @@
    "weight": 3.5,
    "price": 14000,
    "class": 2,
-   "durability": 40
+   "durability": 40,
+   "material": "aramid"
+  },
+  {
+   "id": "vest_c3_steel",
+   "name": "강철판 조끼 (3등급)",
+   "short": "강철조끼3",
+   "type": "armor",
+   "slot": "armor",
+   "w": 3,
+   "h": 3,
+   "weight": 9.5,
+   "price": 26000,
+   "class": 3,
+   "durability": 55,
+   "material": "steel"
   },
   {
    "id": "vest_c4",
@@ -355,7 +370,22 @@
    "weight": 8.5,
    "price": 68000,
    "class": 4,
-   "durability": 60
+   "durability": 60,
+   "material": "ceramic"
+  },
+  {
+   "id": "vest_c4_pe",
+   "name": "PE 플레이트 캐리어 (4등급)",
+   "short": "PE조끼4",
+   "type": "armor",
+   "slot": "armor",
+   "w": 3,
+   "h": 3,
+   "weight": 6.2,
+   "price": 82000,
+   "class": 4,
+   "durability": 50,
+   "material": "uhmwpe"
   },
   {
    "id": "vest_c5",
@@ -368,7 +398,8 @@
    "weight": 11,
    "price": 140000,
    "class": 5,
-   "durability": 70
+   "durability": 70,
+   "material": "ceramic"
   },
   {
    "id": "helmet_c3",
@@ -381,7 +412,8 @@
    "weight": 1.3,
    "price": 22000,
    "class": 3,
-   "durability": 30
+   "durability": 30,
+   "material": "composite"
   },
   {
    "id": "helmet_c4",
@@ -394,7 +426,36 @@
    "weight": 1.6,
    "price": 55000,
    "class": 4,
-   "durability": 35
+   "durability": 35,
+   "material": "titanium"
+  },
+  {
+   "id": "helmet_c2_steel",
+   "name": "구형 강철 헬멧 (2등급)",
+   "short": "강철헬멧2",
+   "type": "helmet",
+   "slot": "helmet",
+   "w": 2,
+   "h": 2,
+   "weight": 1.6,
+   "price": 9000,
+   "class": 2,
+   "durability": 30,
+   "material": "steel"
+  },
+  {
+   "id": "helmet_c3_aramid",
+   "name": "아라미드 방탄모 (3등급)",
+   "short": "아라미드3",
+   "type": "helmet",
+   "slot": "helmet",
+   "w": 2,
+   "h": 2,
+   "weight": 1.1,
+   "price": 26000,
+   "class": 3,
+   "durability": 26,
+   "material": "aramid"
   },
   {
    "id": "rig_basic",
@@ -593,9 +654,47 @@
    "h": 2,
    "weight": 0.6,
    "price": 9000,
-   "useTime": 4,
-   "heal": 120,
+   "useTime": 0,
+   "stopsBleed": true,
+   "medHp": 400,
+   "healPerSecond": 22,
+   "bleedCost": 50,
+   "bleedSeconds": 2.5
+  },
+  {
+   "id": "car_medkit",
+   "name": "차량용 구급상자",
+   "short": "차량구급",
+   "type": "med",
+   "w": 1,
+   "h": 1,
+   "weight": 0.35,
+   "price": 4500,
+   "useTime": 0,
+   "medHp": 220,
+   "healPerSecond": 16,
+   "bleedCost": 50,
+   "bleedSeconds": 3,
    "stopsBleed": true
+  },
+  {
+   "id": "afak",
+   "name": "군용 응급 키트",
+   "short": "응급키트",
+   "type": "med",
+   "w": 1,
+   "h": 2,
+   "weight": 0.7,
+   "price": 21000,
+   "useTime": 0,
+   "medHp": 700,
+   "healPerSecond": 28,
+   "bleedCost": 50,
+   "bleedSeconds": 2,
+   "stopsBleed": true,
+   "fractureCost": 150,
+   "fractureSeconds": 4,
+   "fixesFracture": true
   },
   {
    "id": "surgery_kit",
@@ -749,21 +848,118 @@
    "id": "canned_food",
    "name": "통조림",
    "short": "통조림",
-   "type": "junk",
+   "type": "food",
    "w": 1,
    "h": 1,
    "weight": 0.4,
-   "price": 1500
+   "price": 1500,
+   "useTime": 5,
+   "energy": 30,
+   "hydration": -5
   },
   {
    "id": "water",
    "name": "생수",
    "short": "생수",
-   "type": "junk",
+   "type": "food",
    "w": 1,
    "h": 2,
    "weight": 0.6,
-   "price": 1200
+   "price": 1200,
+   "useTime": 4,
+   "hydration": 50
+  },
+  {
+   "id": "ration",
+   "name": "전투식량",
+   "short": "전투식량",
+   "type": "food",
+   "w": 1,
+   "h": 2,
+   "weight": 0.7,
+   "price": 4500,
+   "useTime": 9,
+   "energy": 65,
+   "hydration": -10
+  },
+  {
+   "id": "chocolate",
+   "name": "초콜릿 바",
+   "short": "초콜릿",
+   "type": "food",
+   "w": 1,
+   "h": 1,
+   "weight": 0.1,
+   "price": 1800,
+   "useTime": 2.5,
+   "energy": 15
+  },
+  {
+   "id": "juice",
+   "name": "과일 주스",
+   "short": "주스",
+   "type": "food",
+   "w": 1,
+   "h": 2,
+   "weight": 0.5,
+   "price": 2400,
+   "useTime": 3.5,
+   "hydration": 35,
+   "energy": 8
+  },
+  {
+   "id": "energy_drink",
+   "name": "에너지 음료",
+   "short": "에너지음료",
+   "type": "food",
+   "w": 1,
+   "h": 1,
+   "weight": 0.3,
+   "price": 4200,
+   "useTime": 2.5,
+   "hydration": 20,
+   "buff": {
+    "name": "에너지 음료",
+    "seconds": 60,
+    "staminaRegenMul": 1.6,
+    "afterHydration": -15
+   }
+  },
+  {
+   "id": "coffee",
+   "name": "캔커피",
+   "short": "커피",
+   "type": "food",
+   "w": 1,
+   "h": 1,
+   "weight": 0.25,
+   "price": 3600,
+   "useTime": 2.5,
+   "hydration": 12,
+   "buff": {
+    "name": "카페인",
+    "seconds": 120,
+    "swayMul": 0.75
+   }
+  },
+  {
+   "id": "vodka",
+   "name": "보드카",
+   "short": "보드카",
+   "type": "food",
+   "w": 1,
+   "h": 2,
+   "weight": 0.8,
+   "price": 6500,
+   "useTime": 4,
+   "hydration": -10,
+   "doseReduce": 40,
+   "painkillerSeconds": 90,
+   "buff": {
+    "name": "취기",
+    "seconds": 60,
+    "swayMul": 1.6
+   }
   },
   {
    "id": "fallout_sample",

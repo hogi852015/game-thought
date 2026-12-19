@@ -78,7 +78,7 @@ test('방어구 수리: 최대 내구도가 고친 양만큼 줄어든다(작업
   give(p, 'fuel_can', 1); H.addFuel(p);
   const q = H.repair(p, vest);
   assert.ok(q.ok);
-  assert.equal(vest.dur, 50); assert.equal(H.maxDur(vest), 50); // 60 - 40×0.25
+  assert.equal(vest.dur, 42); assert.equal(H.maxDur(vest), 42); // 60 - 40×0.25×1.8(세라믹은 수리로 많이 상한다)
 });
 
 test('제작: 재료를 쓰고 결과물을 창고에 넣는다', () => {

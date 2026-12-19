@@ -13,7 +13,9 @@
         { "weight": 3, "weapon": "smg_ks9", "ammo": "ammo_9_fmj", "armor": null, "helmet": null },
         { "weight": 1, "weapon": "rifle_m91", "ammo": "ammo_54r_lps", "armor": null, "helmet": null },
         { "weight": 3, "weapon": "rifle_ak762", "ammo": "ammo_762_ps", "armor": "vest_c2", "helmet": null },
-        { "weight": 1, "weapon": "rifle_ak762", "ammo": "ammo_762_ps", "armor": "vest_c2", "helmet": "helmet_c3" }
+        { "weight": 1, "weapon": "rifle_ak762", "ammo": "ammo_762_ps", "armor": "vest_c2", "helmet": "helmet_c3" },
+        { "weight": 2, "weapon": "shotgun_p12", "ammo": "ammo_12_buck", "armor": null, "helmet": "helmet_c2_steel" },
+        { "weight": 1, "weapon": "rifle_ak762", "ammo": "ammo_762_ps", "armor": "vest_c3_steel", "helmet": "helmet_c2_steel" }
       ],
       "lootTable": "body_bandit"
     },
@@ -28,7 +30,8 @@
         { "weight": 4, "weapon": "shotgun_p12", "ammo": "ammo_12_buck", "armor": null, "helmet": null },
         { "weight": 3, "weapon": "pistol_pm9", "ammo": "ammo_9_fmj", "armor": null, "helmet": null },
         { "weight": 3, "weapon": "smg_ks9", "ammo": "ammo_9_fmj", "armor": null, "helmet": null },
-        { "weight": 2, "weapon": "rifle_ak762", "ammo": "ammo_762_ps", "armor": "vest_c2", "helmet": null }
+        { "weight": 2, "weapon": "rifle_ak762", "ammo": "ammo_762_ps", "armor": "vest_c2", "helmet": null },
+        { "weight": 1, "weapon": "smg_ks9", "ammo": "ammo_9_fmj", "armor": "vest_c3_steel", "helmet": "helmet_c2_steel" }
       ],
       "lootTable": "body_cultist"
     },
@@ -42,7 +45,8 @@
         { "weight": 3, "weapon": "rifle_ak762", "ammo": "ammo_762_bp", "armor": "vest_c4", "helmet": "helmet_c4" },
         { "weight": 2, "weapon": "rifle_ak762", "ammo": "ammo_762_ps", "armor": "vest_c5", "helmet": "helmet_c4", "mods": ["muzzle_sup762", "scope_dot"] },
         { "weight": 1, "weapon": "rifle_m91", "ammo": "ammo_54r_ap", "armor": "vest_c4", "helmet": "helmet_c4", "mods": ["scope_4x"] },
-        { "weight": 1, "weapon": "shotgun_p12", "ammo": "ammo_12_slug", "armor": "vest_c4", "helmet": "helmet_c3" }
+        { "weight": 1, "weapon": "shotgun_p12", "ammo": "ammo_12_slug", "armor": "vest_c4", "helmet": "helmet_c3" },
+        { "weight": 2, "weapon": "rifle_ak762", "ammo": "ammo_762_bp", "armor": "vest_c4_pe", "helmet": "helmet_c3_aramid" }
       ],
       "lootTable": "body_cleaner"
     }

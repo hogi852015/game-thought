@@ -15,6 +15,7 @@ const HR = BAL.ai.hitReact;
 const deg = THREE.MathUtils.degToRad;
 
 // 부위 히트박스 (지역 좌표: 발=0, 앞=-z)
+const HEAD_RADIUS = 0.13; // 도탄 계산용 헬멧 반지름(m)
 export const HITBOXES = {
   head: { c: [0, 1.63, 0], s: [0.24, 0.26, 0.25] },
   thorax: { c: [0, 1.2, 0], s: [0.44, 0.62, 0.27] },
@@ -492,6 +493,7 @@ export class Enemy {
       const t = slab(lo, ld, min, max, best ? best.t : maxT);
       if (t != null) best = { t, part };
     }
+    if (best) best.normal = hitNormal(best.part, lo, ld, best.t, this.yaw);
     return best;
   }
   die(cause) {
@@ -518,6 +520,38 @@ export class Enemy {
     this.model.rotation.x = -this.deathT * Math.PI / 2;
     this.model.position.y = this.pos[1] + 0.15 * this.deathT;
   }
+}
+
+/**
+ * 맞은 자리의 바깥 방향(월드 좌표, 단위 벡터). 도탄 각도를 잴 때 쓴다.
+ * 머리(헬멧)는 공이라고 보고 탄이 공 중심에서 얼마나 비껴 지나가는지로 정한다(가장자리일수록 비스듬).
+ * 나머지(방탄판)는 평평한 상자 면의 방향.
+ * lo, ld = 몸 기준 좌표의 탄 출발점·방향, t = 맞은 거리, yaw = 몸이 바라보는 방향
+ */
+export function hitNormal(part, lo, ld, t, yaw) {
+  const h = HITBOXES[part];
+  const lp = [lo[0] + ld[0] * t, lo[1] + ld[1] * t, lo[2] + ld[2] * t];
+  const v = [lp[0] - h.c[0], lp[1] - h.c[1], lp[2] - h.c[2]];
+  let n;
+  if (part === 'head') {
+    const R = HEAD_RADIUS;
+    const dl = Math.hypot(ld[0], ld[1], ld[2]) || 1, d = [ld[0] / dl, ld[1] / dl, ld[2] / dl];
+    const oc = [lo[0] - h.c[0], lo[1] - h.c[1], lo[2] - h.c[2]];
+    const proj = -(oc[0] * d[0] + oc[1] * d[1] + oc[2] * d[2]); // 중심에 가장 가까워지는 거리
+    const near = [oc[0] + d[0] * proj, oc[1] + d[1] * proj, oc[2] + d[2] * proj];
+    const miss = Math.hypot(near[0], near[1], near[2]);
+    // 공 표면에 닿는 점(공을 벗어난 모서리 판정이면 스치는 것으로 본다)
+    const back = miss < R ? Math.sqrt(R * R - miss * miss) : 0;
+    const q = [near[0] - d[0] * back, near[1] - d[1] * back, near[2] - d[2] * back];
+    const l = Math.hypot(q[0], q[1], q[2]) || 1;
+    n = [q[0] / l, q[1] / l, q[2] / l];
+  } else {
+    let ax = 0, best = -1;
+    for (let i = 0; i < 3; i++) { const k = Math.abs(v[i]) / (h.s[i] / 2); if (k > best) { best = k; ax = i; } }
+    n = [0, 0, 0]; n[ax] = Math.sign(v[ax]) || 1;
+  }
+  const c = Math.cos(-yaw), s = Math.sin(-yaw);
+  return [n[0] * c - n[2] * s, n[1], n[0] * s + n[2] * c];
 }
 
 export function slab(o, d, min, max, maxT) {

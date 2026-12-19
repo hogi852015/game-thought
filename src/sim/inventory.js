@@ -212,6 +212,7 @@ export function itemValue(inst) {
   let v = d.price * (d.stack ? inst.count : 1);
   if (inst.dur != null && d.durability) v *= 0.4 + 0.6 * (inst.dur / d.durability);
   if (d.uses) v *= 0.3 + 0.7 * ((inst.uses ?? d.uses) / d.uses); // 닳은 열쇠는 싸다
+  if (d.medHp) v *= 0.2 + 0.8 * ((inst.medHp ?? d.medHp) / d.medHp); // 많이 쓴 구급상자는 싸다
   if (inst.grids) for (const g of inst.grids) for (const o of g.items) v += itemValue(o);
   if (inst.mag) v += itemValue(inst.mag);
   if (inst.mods) for (const m of Object.values(inst.mods)) if (m) v += itemValue(m);

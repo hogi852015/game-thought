@@ -12,6 +12,8 @@ import { Hud } from './ui/hud.js';
 import { InventoryUI } from './ui/inventoryUI.js';
 import { Hideout } from './ui/hideout.js';
 import { Raid } from './raid/raid.js';
+import { HideoutWalk } from './hideout/walk.js';
+import { setAway, tick as hideoutTick } from './sim/hideout.js';
 import { scavKit, scavState, scavCooldownLeft, startScavCooldown, moveLoadoutToStash, healthAfterDeath } from './sim/scav.js';
 
 const $ = (id) => document.getElementById(id);
@@ -53,7 +55,7 @@ app.extraMenu = (inst, src) => {
   return [{ label: `팔기 ₽${h.sellPrice(tid, inst).toLocaleString()}`, fn: () => h.sell(inst, src) }];
 };
 app.onSpecialDrop = (kind, inst, src) => { if (kind === 'sell') app.hideout.sell(inst, src); };
-app.onInventoryChanged = () => { if (!app.raid) saveProfile(app.profile); };
+app.onInventoryChanged = () => { if (!app.raid || app.raid.isHideout) saveProfile(app.profile); };
 
 // ---------- 레이드 시작/끝 ----------
 /** scav = 두 번째 캐릭터로 출격 */
@@ -69,6 +71,7 @@ app.startRaid = (scav = false) => {
     startScavCooldown(app.profile); // 창을 닫아 버려도 쿨타임은 돈다. 끝나면 끝난 시각부터 다시 잰다
     saveProfile(app.profile);
   }
+  setAway(app.profile, true); // 레이드에 나가 있는 동안 의무실 회복은 멈춘다(연료는 닳는다)
   app.raidStartValue = loadoutValue(loadout || app.profile.loadout);
   app.profile.stats.raids++;
   app.raid = new Raid(app, app.profile, { scav, loadout, mapId: app.mapId });
@@ -170,6 +173,7 @@ function transitTo(res) {
 function finishRaidEnd(res, title, lines) {
   $('click-to-play').style.display = 'none';
   const p = app.profile, raid = app.raid;
+  setAway(p, false);
   saveProfile(p);
   raid.dispose();
   app.raid = null;
@@ -181,6 +185,54 @@ function finishRaidEnd(res, title, lines) {
 }
 const itemValueOfGrid = (g) => g.items.reduce((s, o) => s + itemValue(o), 0);
 const fmt = (t) => `${Math.floor(t / 60)}분 ${Math.floor(t % 60)}초`;
+
+// ---------- 은신처 3D 걷기 ----------
+/** at = 'range' 면 사격장 사대에서 시작 */
+app.startWalk = (at = null) => {
+  initAudio(); setMasterVolume(settings.volume);
+  hideoutTick(app.profile);
+  app.hideout.hide();
+  app.raid = new HideoutWalk(app, { at });
+  app.ui.mode = 'raid'; app.ui.root = $('inv');
+  app.paused = false;
+  $('pause').style.display = 'none';
+  app.input.lock();
+  $('click-to-play').style.display = 'block';
+};
+/** 걷기를 끝내고 배치도(또는 tab)로. select = 배치도에서 고를 시설 */
+app.endWalk = ({ tab = 'base', select = null } = {}) => {
+  const w = app.raid;
+  if (!w?.isHideout) return;
+  app.ui.closeInventory?.();
+  w.finish();
+  app.input.unlock();
+  app.hud.endRaid();
+  renderer.domElement.style.filter = '';
+  $('click-to-play').style.display = 'none';
+  $('pause').style.display = 'none';
+  app.paused = false;
+  w.dispose();
+  app.raid = null;
+  app.ui.mode = 'hideout';
+  saveProfile(app.profile);
+  app.hideout.tab = tab;
+  if (select) app.hideout.baseSel = select;
+  app.hideout.show();
+};
+function showWalkPause() {
+  app.paused = true;
+  const pz = $('pause');
+  pz.style.display = 'flex';
+  pz.innerHTML = `<div class="pause-box"><h2>은신처</h2>
+    <label>마우스 감도 <input id="sens" type="range" min="0.3" max="2.5" step="0.05" value="${settings.sensitivity}"></label>
+    <label>소리 크기 <input id="vol" type="range" min="0" max="1" step="0.05" value="${settings.volume}"></label>
+    <button id="resume">계속 걷기</button><button id="to-plan">배치도로 돌아가기</button></div>`;
+  const persist = () => localStorage.setItem('game-thought.settings', JSON.stringify(settings));
+  $('sens').oninput = (e) => { settings.sensitivity = +e.target.value; persist(); };
+  $('vol').oninput = (e) => { settings.volume = +e.target.value; setMasterVolume(settings.volume); persist(); };
+  $('resume').onclick = () => { pz.style.display = 'none'; app.paused = false; app.input.lock(); };
+  $('to-plan').onclick = () => app.endWalk();
+}
 
 // ---------- 일시정지 ----------
 function showPause() {
@@ -202,7 +254,7 @@ function showPause() {
 document.addEventListener('pointerlockchange', () => {
   if (!app.raid) return;
   if (document.pointerLockElement) { $('click-to-play').style.display = 'none'; return; }
-  if (!app.ui.inventoryOpen && !app.raid.ended) showPause();
+  if (!app.ui.inventoryOpen && !app.raid.ended) (app.raid.isHideout ? showWalkPause : showPause)();
 });
 renderer.domElement.addEventListener('click', () => { if (app.raid && !app.ui.inventoryOpen && !app.paused) app.input.lock(); });
 $('click-to-play').addEventListener('click', () => app.input.lock());

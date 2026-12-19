@@ -153,6 +153,29 @@
    "price": 38000
   },
   {
+   "id": "rifle_svk",
+   "name": "SVK 지정사수 소총",
+   "short": "SVK",
+   "type": "weapon",
+   "slot": "primary",
+   "w": 5,
+   "h": 1,
+   "weight": 4.5,
+   "price": 72000
+  },
+  {
+   "id": "mag_svk10",
+   "name": "SVK 탄창 (10발)",
+   "short": "SVK 탄창",
+   "type": "mag",
+   "w": 1,
+   "h": 1,
+   "weight": 0.25,
+   "price": 4500,
+   "capacity": 10,
+   "caliber": "7.62x54R"
+  },
+  {
    "id": "mag_ks30",
    "name": "KS-9 탄창 (30발)",
    "short": "KS 탄창",

@@ -232,7 +232,24 @@
   ],
   "stuckSeconds": 2,
   "repathFailLimit": 2,
-  "navCell": 2
+  "navCell": 2,
+  "squad": {
+   "_doc": "분대 전술(PMC 등 squadTactics 팩션). npcSightMul = NPC가 다른 NPC를 알아보는 시간 배율. 순찰: patrolPause = 경로 지점마다 쉬는 초, spacing = 줄지어 걸을 때 간격(m). 교전: suppressSeconds = 제압조가 표적을 놓친 뒤에도 마지막 위치로 쏘는 초, flankDist = 우회조가 표적 옆으로 돌아 들어갈 거리(m), flankGiveUp = 우회를 포기하는 초. radioCooldown = 같은 분대가 무전을 다시 할 때까지 초. retreatAfterDown = 이만큼 쓰러지면 연막 후퇴, retreatDist = 물러나는 거리(m), retreatSeconds = 후퇴 시간, smokeRadius/smokeSeconds = 연막 크기·지속, smokeAhead = 연막을 표적 쪽으로 던지는 거리(m). clearSearch = NPC 표적을 잡은 뒤 수색 초",
+   "npcSightMul": 1.0,
+   "patrolPause": [3, 6],
+   "spacing": 5,
+   "suppressSeconds": 6,
+   "flankDist": 16,
+   "flankGiveUp": 25,
+   "radioCooldown": 4,
+   "retreatAfterDown": 2,
+   "retreatDist": 40,
+   "retreatSeconds": 14,
+   "smokeRadius": 6,
+   "smokeSeconds": 28,
+   "smokeAhead": 7,
+   "clearSearch": 8
+  }
  },
  "magazines": {
   "_doc": "탄창 관련 시간(초)",

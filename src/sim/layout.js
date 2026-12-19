@@ -9,14 +9,14 @@ function shuffled(list, rng) {
 }
 const intIn = ([a, b], rng) => a + Math.floor(rng() * (b - a + 1));
 
-/** 이번 판 적 배치: [{faction, squad, pos:[x,z], patrolRadius}] */
+/** 이번 판 적 배치: [{faction, squad, pos:[x,z], patrolRadius, route}]. route = 분대가 순서대로 도는 경로 지점 [[x,z],...] (PMC 순찰 분대), leash = 처음 자리에서 이 거리 밖으로는 쫓아가지 않음(경비 분대) */
 export function rollEnemies(map, rng = Math.random) {
   const out = [];
   for (const g of map.enemyGroups || []) {
     if (g.chance != null && rng() >= g.chance) continue;
     const spots = g.sites ? g.sites[Math.floor(rng() * g.sites.length)] : g.spots;
     const n = Math.min(spots.length, intIn(g.count, rng));
-    for (const pos of shuffled(spots, rng).slice(0, n)) out.push({ faction: g.faction, squad: g.squad, pos: [...pos], patrolRadius: g.patrolRadius });
+    for (const pos of shuffled(spots, rng).slice(0, n)) out.push({ faction: g.faction, squad: g.squad, pos: [...pos], patrolRadius: g.patrolRadius, ...(g.route ? { route: g.route } : {}), ...(g.leash != null ? { leash: g.leash } : {}) });
   }
   return out;
 }

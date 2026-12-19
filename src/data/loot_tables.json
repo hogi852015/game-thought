@@ -21,6 +21,7 @@
 
     "body_bandit": { "name": "밴딧 시체", "size": [5, 4], "search": "medium", "rolls": [0, 2], "entries": [["cigarettes",3,1,1],["bandage",3,1,1],["canned_food",2,1,1],["ammo_9_fmj",2,6,15],["ammo_54r_lps",1,4,10],["mag_ks30",1,1,1],["gold_chain",1,1,1],["painkiller",1,1,1],["key_house3",1,1,1],["key_house6",1,1,1],["key_house7",1,1,1],["key_wh_office",1,1,1],["vodka",1,1,1],["chocolate",1,1,1],["water",1,1,1]] },
     "body_cleaner":{ "name": "청소부 시체", "size": [5, 4], "search": "medium", "rolls": [1, 2], "entries": [["medkit",2,1,1],["tourniquet",2,1,1],["ammo_762_bp",2,15,30],["ammo_54r_ap",1,5,15],["lab_drive",1,1,1],["antirad",1,1,1],["key_control_back",1,1,1],["key_armory",1,1,1],["key_lab_safe",1,1,1],["afak",1,1,1],["energy_drink",1,1,1],["ration",1,1,1]] },
+    "body_pmc":    { "name": "PMC 시체", "size": [5, 4], "search": "medium", "rolls": [1, 2], "entries": [["medkit",2,1,1],["tourniquet",2,1,1],["bandage",2,1,1],["ammo_762_ps",2,15,30],["ammo_9_ap",1,10,25],["ammo_54r_lps",1,5,15],["mag_ak30",1,1,1],["mag_svk10",1,1,1],["energy_drink",1,1,1],["ration",1,1,1],["battery",1,1,1],["gold_chain",1,1,1]] },
     "body_monster":{ "name": "변이체 사체", "size": [3, 2], "search": "large",  "rolls": [1, 1], "entries": [["mutant_tissue",1,1,1]] }
   }
 }

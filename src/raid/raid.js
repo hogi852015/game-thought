@@ -9,6 +9,7 @@ import { buildWorld } from './world.js';
 import { Player } from './player.js';
 import { WeaponHandler } from './weapons.js';
 import { Enemy, HITBOXES, slab, hitNormal } from './enemy.js';
+import { Squad } from './squad.js';
 import { Monster } from './monster.js';
 import { Effects } from './effects.js';
 import { resolveHit, armorForPart } from '../sim/combat.js';
@@ -107,6 +108,19 @@ export class Raid {
     this.effects = new Effects(this);
     this.weapons = new WeaponHandler(this);
     this.enemies = this.map.enemies.map((s, i) => new Enemy(this, s, i));
+    // 분대 전술 팩션(PMC)은 분대 단위로 묶는다: 순찰 대열·무전·역할·연막 후퇴
+    this.squads = [];
+    this.smokes = [];
+    {
+      const by = new Map();
+      this.map.enemies.forEach((s, i) => {
+        const e = this.enemies[i];
+        if (!e.f.squadTactics) return;
+        const key = `${s.faction}:${s.squad}`;
+        if (!by.has(key)) { const sq = new Squad(this, key, s.faction, s.route); by.set(key, sq); this.squads.push(sq); }
+        by.get(key).add(e);
+      });
+    }
     // 변이체: 배수로에 고정 1마리 + 레이드당 40% 확률로 다른 곳에 1마리(늦게 나타남, 미리 울음으로 예고)
     this.monsters = [new Monster(this, this.map.monster.home)];
     if (chance(ENEMIES.monster.spawnChanceRoaming)) {
@@ -239,8 +253,8 @@ export class Raid {
       // 층이 다르면 바닥판에 막혀 덜 들린다(높이 차는 2.5배로 친다)
       const d = Math.hypot(e.pos[0] - pos[0], e.pos[2] - pos[2], ((e.pos[1] || 0) - (pos[1] || 0)) * 2.5);
       if (kind === 'ally' && source && source.factionId) {
-        if (e.factionId === source.factionId && d < radius && source.lastKnown) e.hear(source.lastKnown, 'ally', radius);
-        else if (d < radius) e.hear(pos, 'gunshot', radius);
+        if (e.factionId === source.factionId && d < radius && source.lastKnown) e.hear(source.lastKnown, 'ally', radius, source);
+        else if (d < radius) e.hear(pos, 'gunshot', radius, source);
       } else if (d < radius) e.hear(pos, kind, radius);
     }
     if (source === 'player' || kind === 'gunshot') for (const m of this.monsters) {
@@ -302,12 +316,17 @@ export class Raid {
     const wh = this.col.raycast(origin, dir, len);
     let bestT = wh ? wh.t : len, target = null, part = null, normal = null;
     // 튕긴 탄은 누구에게나 맞을 수 있다(방금 튕겨 낸 몸만 빼고)
-    if (b.shooter === 'player' || b.bounces) {
-      for (const e of [...this.enemies, ...this.monsters]) {
-        if (e === b.ignore) continue;
-        const h = e.hitTest(origin, dir, bestT);
-        if (h && h.t < bestT) { bestT = h.t; target = e; part = h.part; normal = h.normal; }
-      }
+    // NPC 탄은 다른 팩션 NPC 에게도 맞는다(팩션끼리 싸움). 같은 팩션은 지나가고, 변이체는 플레이어 탄만 맞는다
+    const npcShot = b.shooter !== 'player' && !b.bounces;
+    for (const e of npcShot ? this.enemies : [...this.enemies, ...this.monsters]) {
+      if (e === b.ignore || e === b.shooter || e.dead) continue;
+      if (npcShot && e.factionId === b.shooter?.factionId) continue;
+      // 빠른 거르기: 선분에서 3m 넘게 떨어진 몸은 볼 필요 없다
+      const cx = e.pos[0] - origin[0], cy = e.pos[1] + 1 - origin[1], cz = e.pos[2] - origin[2];
+      const along = Math.max(0, Math.min(bestT, cx * dir[0] + cy * dir[1] + cz * dir[2]));
+      if (Math.hypot(cx - dir[0] * along, cy - dir[1] * along, cz - dir[2] * along) > 3) continue;
+      const h = e.hitTest(origin, dir, bestT);
+      if (h && h.t < bestT) { bestT = h.t; target = e; part = h.part; normal = h.normal; }
     }
     if (b.shooter !== 'player' || b.bounces) {
       const h = b.ignore === 'player' ? null : this.playerHitTest(origin, dir, bestT);
@@ -324,7 +343,7 @@ export class Raid {
     const incidence = normal ? Math.acos(Math.min(1, Math.abs(dir[0] * normal[0] + dir[1] * normal[1] + dir[2] * normal[2]))) * 180 / Math.PI : null;
     let r = null;
     if (target === 'player') r = this.hitPlayer(part, b.ammoId, speedK, b.origin, b.shooter, incidence);
-    else if (target) r = this.hitEnemy(target, part, b.ammoId, speedK, end, { dist, weaponId: b.weaponId, suppressed: b.suppressed, incidence, byPlayer: b.shooter === 'player', from: b.origin });
+    else if (target) r = this.hitEnemy(target, part, b.ammoId, speedK, end, { dist, weaponId: b.weaponId, suppressed: b.suppressed, incidence, byPlayer: b.shooter === 'player', from: b.origin, shooter: b.shooter, bounced: !!b.bounces });
     if (r?.ricochet && (b.bounces || 0) < BAL.armor.ricochetMaxBounces) {
       // 반사: d - 2(d·n)n, 속도는 일부만 남는다
       const dn = dir[0] * normal[0] + dir[1] * normal[1] + dir[2] * normal[2];
@@ -406,8 +425,10 @@ export class Raid {
     this.effects.impact(point, [0, 0.4, 0], r.blocked ? 'metal' : 'blood');
     // 적이 쏜 탄이 튕겨서 다른 적에게 맞은 경우: 플레이어 탓으로 돌리지 않는다
     if (byPlayer) this.makeSquadHostile(e);
-    e.onHit(byPlayer ? this.player.pos : info.from, part, r);
-    if (e.body.dead && !e.dead) e.die(byPlayer ? '총상' : '도탄');
+    // 다른 NPC 가 쏜 탄(팩션끼리 싸움)이면 그 NPC 에게 반격한다. 처치는 플레이어 몫이 아니다
+    const npc = !byPlayer && info.shooter && info.shooter !== 'player' && !info.bounced ? info.shooter : null;
+    e.onHit(byPlayer ? this.player.pos : info.from, part, r, npc);
+    if (e.body.dead && !e.dead) e.die(byPlayer ? '총상' : npc ? 'npc' : '도탄');
     return r;
   }
   hitPlayer(part, ammoId, speedK, from, shooter, incidence = null) {
@@ -458,11 +479,36 @@ export class Raid {
     for (const e of this.enemies) {
       if (e.dead) continue;
       const de = Math.hypot(e.pos[0] - pos[0], e.pos[2] - pos[2]);
-      if (de < 7) { e.body.applyDamage('thorax', 60 * (1 - de / 7), '수류탄'); if (e.body.dead) e.die('수류탄'); }
+      if (de < 7) { e.body.applyDamage('thorax', 60 * (1 - de / 7), '수류탄'); if (e.body.dead && !e.dead) e.die(thrower === 'player' ? '수류탄' : 'npc'); }
     }
   }
+  // ---------- 연막 ----------
+  /** 연막탄이 터졌다: smokeSeconds 동안 구름이 시야를 막는다(AI 시야 검사 + 화면의 연기) */
+  popSmoke(pos) {
+    const S = BAL.ai.squad;
+    const sm = { pos: [...pos], r: S.smokeRadius, born: this.time, until: this.time + S.smokeSeconds };
+    this.smokes.push(sm);
+    this.effects.smokeCloud(pos, S.smokeRadius, S.smokeSeconds);
+    playUI('smokePop', pos);
+    this.emitSound(pos, 35, 'search', null);
+  }
+  updateSmokes() { if (this.smokes.length) this.smokes = this.smokes.filter((s) => this.time < s.until); }
+  /** a→b 선이 연막 구름을 지나가나. 구름은 처음 2초 동안 퍼지고 마지막 4초 동안 옅어진다 */
+  smokeBlocks(a, b) {
+    for (const s of this.smokes) {
+      const age = this.time - s.born, left = s.until - this.time;
+      const r = s.r * Math.min(1, age / 2) * (left < 4 ? Math.max(0, left / 4) : 1);
+      if (r < 1) continue;
+      const c = [s.pos[0], s.pos[1] + Math.min(2, r * 0.4), s.pos[2]];
+      const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L2 = dx * dx + dy * dy + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy + (c[2] - a[2]) * dz) / L2));
+      const px = a[0] + dx * t - c[0], py = (a[1] + dy * t - c[1]) * 1.6, pz = a[2] + dz * t - c[2];
+      if (px * px + py * py + pz * pz < r * r) return true;
+    }
+    return false;
+  }
   onEnemyKilled(e, cause) {
-    if (cause === '도탄') return; // 적 탄이 튕겨 죽은 건 플레이어 처치가 아니다
+    if (cause === '도탄' || cause === 'npc') return; // 적 탄이 튕겨 죽었거나 다른 팩션에게 죽은 건 플레이어 처치가 아니다
     this.kills++;
     this.profile.stats.kills++;
     // 플레이어가 죽인 것만 (수류탄은 적만 던진다). 두 번째 캐릭터는 퀘스트 목표에 안 들어간다
@@ -822,6 +868,8 @@ export class Raid {
     if (p.action?.anchor && Math.hypot(p.pos[0] - p.action.anchor[0], p.pos[2] - p.action.anchor[2]) > 1.5) p.cancelAction(true);
     p.update(dt, input, uiOpen);
     this.weapons.update(dt, input, uiOpen);
+    for (const s of this.squads) s.update(dt);
+    this.updateSmokes();
     for (const e of this.enemies) e.update(dt);
     for (const m of this.monsters) m.update(dt);
     this.updateBullets(dt);

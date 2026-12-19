@@ -95,6 +95,11 @@ for (const seed of SEEDS) {
     if (!e.pos[2]) for (const s of map.playerSpawns) if (Math.hypot(e.pos[0] - s.pos[0], e.pos[1] - s.pos[1]) < 70) { badE++; console.log(`      적 자리 (${e.pos}) 가 스폰 70m 안`); }
   }
   ok(!badE, `적 후보 자리 모두 설 수 있고 갈 수 있음${badE ? ` (${badE}개 실패)` : ''}`);
+  // 분대 순찰 경로(PMC): 지점마다 땅에 설 수 있고 스폰에서 닿아야 한다
+  for (const g of (map.enemyGroups || []).filter((g) => g.route)) {
+    const bad = g.route.filter(([x, z]) => { const p = P(x, z, 0); return !(nav.walkableAt(...p) && fromSpawn(p)); });
+    ok(!bad.length, `${g.name}: 경로 ${g.route.length}지점 모두 걸어갈 수 있음${bad.length ? ' — 실패: ' + bad.map((b) => `(${b})`).join(' ') : ''}`);
+  }
 
   // 철문 열기
   for (const b of boxes) if (b.gate) b.disabled = true;

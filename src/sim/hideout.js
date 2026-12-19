@@ -160,7 +160,9 @@ export function repairQuote(p, inst) {
   if (missing < 0.5) return { ok: false, why: '고칠 데가 없다', missing };
   if (loss == null) return { ok: false, why: '작업대 2레벨이 필요하다', missing };
   if (!working(p, 'workbench')) return { ok: false, why: '전기가 없다', missing };
-  const newMax = Math.max(1, maxDur(inst) - missing * loss);
+  // 재질마다 수리로 상하는 정도가 다르다(세라믹은 많이, 강철·아라미드는 적게)
+  const matLoss = BAL.armor.materials[d.material || 'composite']?.repairLossMul ?? 1;
+  const newMax = Math.max(1, maxDur(inst) - missing * loss * matLoss);
   const price = Math.round(missing * HIDEOUT.repairMoneyPerPoint * (d.class || 3) / 3);
   return { ok: p.money >= price, why: p.money >= price ? null : '돈 부족', missing, newMax, price, loss };
 }

@@ -10,6 +10,7 @@ import { modDesc } from './modUI.js';
 import { dropAt } from '../sim/ballistics.js';
 import { renderBase } from './hideoutPlan.js';
 import { tick } from '../sim/hideout.js';
+import { buyRate, sellPrice } from '../sim/trade.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const won = (n) => `₽${Math.round(n).toLocaleString()}`;
@@ -61,7 +62,7 @@ export class Hideout {
       return right;
     };
     this.app.ui.mountHideout(inv, { grid: stash, build });
-    body.appendChild(el('p', 'muted', '끌어서 옮기기(R 회전) · 더블클릭 빠른 이동 · 우클릭 메뉴. 탄을 탄창 위에 놓으면 채워진다. 레이드에서 죽으면 장비·주머니·조끼·배낭은 잃고 보안 컨테이너만 남는다. 몸은 모든 부위 30%로 돌아오니 치료 탭에서 의사에게 치료받는다.'));
+    body.appendChild(el('p', 'muted', '끌어서 옮기기(R 회전) · Ctrl+클릭/더블클릭 빠른 이동(창고 ↔ 가방) · Alt+클릭 바로 장착 · 우클릭 메뉴. 탄을 탄창 위에 놓으면 채워진다. 레이드에서 죽으면 장비·주머니·조끼·배낭은 잃고 보안 컨테이너만 남는다. 몸은 모든 부위 30%로 돌아오니 치료 탭에서 의사에게 치료받는다.'));
   }
 
   // ---------- 상인 ----------
@@ -85,7 +86,7 @@ export class Hideout {
       const qty = d.stack ? Math.min(d.stack, 30) : 1;
       const row = el('div', 'good' + (lv < need ? ' locked' : ''));
       row.appendChild(el('span', 'g-name', `${d.name}${qty > 1 ? ` ×${qty}` : ''}`));
-      row.appendChild(el('span', 'g-meta', `${d.w}×${d.h} · ${d.weight}kg${AMMO[id] ? ` · 피해 ${AMMO[id].damage} 관통 ${AMMO[id].penetration} · 초속 ${AMMO[id].velocity}m/s · 100m 낙차 ${Math.round(dropAt(id, 100) * 100)}cm` : ''}${d.class ? ` · ${d.class}등급` : ''}${d.type === 'mod' ? ` · ${modDesc(id)}` : ''}`));
+      row.appendChild(el('span', 'g-meta', `${d.w}×${d.h} · ${d.weight}kg${AMMO[id] ? ` · 피해 ${AMMO[id].damage} 관통 ${AMMO[id].penetration} · 초속 ${AMMO[id].velocity}m/s · 100m 낙차 ${Math.round(dropAt(id, 100) * 100)}cm` : ''}${d.class ? ` · ${d.class}등급${d.material ? ' ' + BAL.armor.materials[d.material].name : ''}` : ''}${d.medHp ? ` · 치료량 ${d.medHp}${d.fractureCost ? ' · 골절 고정' : ''}` : ''}${d.type === 'food' ? ` · ${[d.energy ? `에너지 ${d.energy}` : '', d.hydration ? `수분 ${d.hydration}` : '', d.buff ? d.buff.name : ''].filter(Boolean).join(' ')}` : ''}${d.type === 'mod' ? ` · ${modDesc(id)}` : ''}`));
       const btn = el('button', null, lv < need ? `레벨 ${need}` : won(price));
       btn.disabled = lv < need || this.p.money < price;
       btn.onclick = () => this.buy(id, qty, price);
@@ -108,20 +109,27 @@ export class Hideout {
     // 팔기: 창고
     const sell = el('div', 'tr-sell'); wrap.appendChild(sell);
     sell.appendChild(el('h3', null, '팔기'));
-    const drop = el('div', 'sell-drop', `여기에 끌어다 놓으면 ${t.name}에게 판다 (기준가의 ${Math.round(t.buyRate * 100)}%)`);
+    const drop = el('div', 'sell-drop', `여기에 끌어다 놓으면 ${t.name}에게 판다`);
     drop.dataset.drop = 'sell';
     sell.appendChild(drop);
-    sell.appendChild(el('p', 'muted', '창고 아이템을 우클릭해도 팔 수 있다.'));
+    sell.appendChild(el('p', 'muted', `쳐 주는 값: ${this.rateText(this.trader)}`));
+    sell.appendChild(el('p', 'muted', '창고 아이템을 우클릭하거나 Ctrl+클릭해도 판다. 아이템에 마우스를 올리면 가장 비싸게 사는 상인이 보인다.'));
     const sc = el('div', 'loot-scroll'); sell.appendChild(sc);
     this.app.ui.mode = 'hideout'; this.app.ui.root = null; this.app.ui.loot = { grid: this.p.stash };
     sc.appendChild(this.app.ui.gridEl(this.p.stash, { owner: 'loot' }));
   }
-  traderBuys(traderId, inst) {
-    const t = TRADERS.traders[traderId], d = ITEMS[inst.id];
-    if (t.buys === 'all') return true;
-    return t.buys.includes(d.type) || t.buys.includes(d.id);
+  traderBuys(traderId, inst) { return buyRate(this.p, traderId, inst) > 0; }
+  sellPrice(traderId, inst) { return sellPrice(this.p, traderId, inst); }
+  /** 상인이 종류별로 몇 %에 사는지 한 줄로(비싼 것부터) */
+  rateText(traderId) {
+    const r = TRADERS.traders[traderId].buyRates;
+    const bonus = (traderLevel(this.p, traderId, TRADERS.levels) - 1) * (TRADERS.levelBonus || 0);
+    const names = { weapon: '총', mag: '탄창', mod: '부품', ammo: '탄', armor: '방탄복', helmet: '헬멧', med: '의약품', rad: '방사능 약', food: '음식', junk: '잡동사니', valuable: '귀중품', mask: '방독면', suit: '방호복', filter: '필터' };
+    const parts = Object.entries(r).filter(([k]) => k !== 'default').sort((a, b) => b[1] - a[1])
+      .map(([k, v]) => `${names[k] || ITEMS[k]?.name || k} ${Math.round((v + bonus) * 100)}%`);
+    parts.push(`그 밖 ${Math.round(((r.default ?? 0) + bonus) * 100)}%`);
+    return parts.join(' · ');
   }
-  sellPrice(traderId, inst) { return Math.round(itemValue(inst) * TRADERS.traders[traderId].buyRate); }
   sell(inst, src) {
     const tid = this.tab === 'traders' ? this.trader : 'neutral';
     if (!this.traderBuys(tid, inst)) { this.app.toast(`${TRADERS.traders[tid].name}은(는) 이걸 사지 않는다`); return; }

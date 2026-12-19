@@ -77,7 +77,7 @@ export class Hud {
     const L = w.loadingProgress();
     let frac = null, label = '';
     if (L) { frac = L.n / L.cap; label = L.unload ? `탄 빼는 중 ${L.n}/${L.cap}` : `삽탄 ${L.n}/${L.cap}`; }
-    else if (p.action) { frac = p.action.t / p.action.dur; label = p.action.name; }
+    else if (p.action) { frac = p.action.progress ? p.action.progress() : p.action.t / p.action.dur; label = p.action.label ? p.action.label() : p.action.name; }
     else if (w.busy && ['reload', 'magcheck', 'chambercheck'].includes(w.busy.kind)) { frac = w.busy.t / w.busy.dur; label = { reload: '재장전', magcheck: '탄창 확인', chambercheck: '약실 확인' }[w.busy.kind]; }
     if (frac != null) {
       this.center.style.display = 'block';
@@ -102,6 +102,12 @@ export class Hud {
     if (p.body.painkiller > 0) st.push('<span>진통제</span>');
     const rl = p.radLevel(); if (rl) st.push(`<span class="rad">${rl.name}</span>`);
     if (p.radRate > 0.05) st.push(`<span class="rad">오염 구역</span>`);
+    if (p.energy != null) {
+      const low = BAL.survival.lowAt;
+      if (p.energy <= 0) st.push('<span class="bad">굶주림</span>'); else if (p.energy < low) st.push('<span class="warn">배고픔</span>');
+      if (p.hydration <= 0) st.push('<span class="bad">탈수</span>'); else if (p.hydration < low) st.push('<span class="warn">목마름</span>');
+      for (const bf of p.buffs || []) st.push(`<span class="${bf.swayMul > 1 ? 'warn' : 'ok'}">${bf.name} ${Math.ceil(bf.t)}초</span>`);
+    }
     const wt = p.weight(); if (wt > BAL.player.weight.heavy) st.push(`<span class="warn">무거움 ${wt.toFixed(0)}kg</span>`);
     if (p.iodine > 0) st.push('<span>요오드</span>');
     const m = raid.loadout.equip.mask; if (m && m.filter > 0 && p.radRate > 0.05) st.push(`<span>필터 ${Math.ceil(m.filter)}s</span>`);

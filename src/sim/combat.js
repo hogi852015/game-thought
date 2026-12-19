@@ -19,6 +19,21 @@ export function penetrationChance(pen, protection) {
   return clamp(A.penBase + (pen - protection) / A.penDivisor, A.penMin, A.penMax);
 }
 
+/** 방어구 재질 정보(없으면 무난한 복합재로 친다) */
+export function materialOf(armorInst) {
+  const m = ITEMS[armorInst.id].material || 'composite';
+  return { id: m, ...A.materials[m] };
+}
+/**
+ * 도탄 각도: 면의 수직에서 잰 입사각이 이 값(도)보다 크면 튕긴다. 확률이 아니라 각도로만 정한다.
+ * 관통력이 방호값보다 셀수록 더 비스듬해야 튕긴다. 튕기지 않는 재질이면 null.
+ */
+export function ricochetAngle(armorInst, pen) {
+  const mat = materialOf(armorInst);
+  if (mat.ricochetDeg == null) return null;
+  return Math.min(A.ricochetMaxDeg, mat.ricochetDeg + Math.max(0, pen - protectionOf(armorInst)) * A.ricochetPenDeg);
+}
+
 export function falloffMul(falloff, dist) {
   if (!falloff || !falloff.length) return 1;
   let prevD = 0, prevM = 1;
@@ -33,16 +48,23 @@ export function falloffMul(falloff, dist) {
  * 탄 한 알이 부위에 맞았을 때. armorInst 는 그 부위를 덮는 방어구(조끼=몸통, 헬멧=머리) 또는 null.
  * 반환값의 damage 를 Body.applyDamage 에 넘긴다. armorInst.dur 는 여기서 깎는다.
  */
-export function resolveHit({ ammoId, part, armorInst, dist = 0, falloff = null, speedK = 1, rng = Math.random }) {
+export function resolveHit({ ammoId, part, armorInst, dist = 0, falloff = null, speedK = 1, incidence = null, rng = Math.random }) {
   const a = AMMO[ammoId];
   let dmg = a.damage * falloffMul(falloff, dist) * speedK;
   const pen = a.penetration * speedK;
   let penetrated = true, blocked = false;
   if (armorInst && armorInst.dur > 0) {
+    const mat = materialOf(armorInst);
+    // 도탄: 비스듬히 맞으면 관통 판정 없이 튕겨 나간다(내구도는 조금만, 몸엔 거의 안 들어간다)
+    const ric = incidence == null ? null : ricochetAngle(armorInst, pen);
+    if (ric != null && incidence > ric) {
+      armorInst.dur = Math.max(0, armorInst.dur - a.damage * speedK * a.armorDamage * A.ricochetDurLoss * mat.durLossMul);
+      return { damage: dmg * A.ricochetDamage, penetrated: false, blocked: true, ricochet: true, bleed: false, fracture: false, armored: true };
+    }
     const prot = protectionOf(armorInst);
     penetrated = rng() < penetrationChance(pen, prot);
     blocked = !penetrated;
-    const loss = a.damage * speedK * a.armorDamage * (penetrated ? A.durLossPenetrated : A.durLossBlocked);
+    const loss = a.damage * speedK * a.armorDamage * (penetrated ? A.durLossPenetrated : A.durLossBlocked) * mat.durLossMul;
     armorInst.dur = Math.max(0, armorInst.dur - loss);
     dmg *= penetrated ? A.penetratedDamage : A.blockedDamage;
   }

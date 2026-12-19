@@ -1,30 +1,33 @@
 {
-  "_doc": "상인. buyRate = 플레이어가 팔 때 기준가 대비 받는 비율. sells = [아이템, 필요 신뢰 레벨, 가격 배율]. 신뢰 레벨은 rep 기준(levels)",
+  "_doc": "상인. buyRates = 플레이어가 팔 때 기준가 대비 받는 비율(아이템 id → 종류(type) → default 순으로 찾는다). levelBonus = 신뢰 레벨이 1보다 한 단계 높을 때마다 더 쳐 주는 비율. sells = [아이템, 필요 신뢰 레벨, 가격 배율]. 신뢰 레벨은 rep 기준(levels)",
   "levels": [0, 0.15, 0.35],
+  "levelBonus": 0.03,
   "traders": {
     "neutral": {
       "name": "중립 상인 '고물상'", "desc": "봉쇄선 근처 폐주유소에서 장사하는 노인. 뭐든 사고 판다.",
-      "buyRate": 0.55, "buys": "all",
+      "buyRates": { "default": 0.5, "valuable": 0.55, "junk": 0.55 },
       "sells": [
         ["pistol_pm9",1,1.2],["mag_pm9",1,1.2],["ammo_9_fmj",1,1.2],["shotgun_p12",1,1.2],["ammo_12_buck",1,1.2],
         ["rig_basic",1,1.2],["bp_small",1,1.2],["vest_c2",1,1.2],["canned_food",1,1.3],
         ["rifle_ak762",2,1.25],["mag_ak30",2,1.25],["ammo_762_ps",2,1.25],["ammo_12_slug",2,1.25],["bp_large",2,1.2],["helmet_c3",2,1.2],["rig_assault",2,1.2],
         ["key_house3",1,1.3],["key_house6",1,1.3],["key_wh_office",2,1.3],["key_house7",2,1.3],
-        ["ammo_9_ap",3,1.3],["ammo_762_bp",3,1.35],["vest_c4",3,1.3],["key_plant_office",3,1.4]
+        ["ammo_9_ap",3,1.3],["ammo_762_bp",3,1.35],["vest_c4",3,1.3],["key_plant_office",3,1.4],
+        ["chocolate",1,1.3],["water",1,1.3],["helmet_c2_steel",1,1.2],["vest_c3_steel",2,1.2],["coffee",2,1.3],["vodka",2,1.3]
       ]
     },
     "doctor": {
       "name": "의사 '레나'", "desc": "국경없는 의사회 출신. 봉쇄 후에도 남아 부상자를 돌본다.",
-      "buyRate": 0.6, "buys": ["med","rad","mutant_tissue","med_supplies"],
+      "buyRates": { "default": 0.3, "med": 0.75, "rad": 0.75, "food": 0.65, "mutant_tissue": 0.75, "med_supplies": 0.78, "fallout_sample": 0.6 },
       "sells": [
         ["bandage",1,1.1],["splint",1,1.1],["painkiller",1,1.1],["iodine",1,1.1],["tourniquet",1,1.15],
         ["medkit",2,1.15],["antirad",2,1.2],
-        ["surgery_kit",3,1.2]
+        ["car_medkit",1,1.15],["juice",1,1.2],["energy_drink",2,1.2],["ration",2,1.2],
+        ["surgery_kit",3,1.2],["afak",3,1.25]
       ]
     },
     "technician": {
       "name": "기술자 '볼코프'", "desc": "발전소 전기 기사였다. 아직도 그 다리를 다시 움직이고 싶어 한다.",
-      "buyRate": 0.65, "buys": ["junk","fuel_can","circuit","gpu","battery","wires","fuse"],
+      "buyRates": { "default": 0.3, "junk": 0.7, "mask": 0.7, "suit": 0.7, "filter": 0.7, "valuable": 0.5, "circuit": 0.78, "gpu": 0.78, "battery": 0.78, "wires": 0.75, "fuse": 0.75, "fuel_can": 0.75 },
       "sells": [
         ["fuel_can",1,1.2],["filter",1,1.15],["gasmask",1,1.2],
         ["battery",2,1.2],["hazmat",2,1.25],
@@ -32,12 +35,13 @@
       ]
     },
     "gunsmith": {
-      "name": "총포공 '세묜'", "desc": "봉쇄 전엔 사냥총 수리점을 했다. 지금은 녹슨 총을 다시 쏘게 만드는 게 일이다. 총과 부품만 사고판다.",
-      "buyRate": 0.65, "buys": ["weapon","mag","mod"],
+      "name": "총포공 '세묜'", "desc": "봉쇄 전엔 사냥총 수리점을 했다. 지금은 녹슨 총을 다시 쏘게 만드는 게 일이다. 총·부품·탄·방어구는 값을 잘 쳐 준다.",
+      "buyRates": { "default": 0.3, "weapon": 0.75, "mag": 0.75, "mod": 0.75, "ammo": 0.7, "armor": 0.6, "helmet": 0.6 },
       "sells": [
         ["smg_ks9",1,1.2],["mag_ks30",1,1.2],["grip_vert",1,1.2],["muzzle_fh762",1,1.2],["scope_dot",1,1.25],["stock_ak_fold",1,1.2],["stock_ks9",1,1.2],
         ["rifle_m91",2,1.25],["ammo_54r_lps",2,1.25],["muzzle_sup9",2,1.3],["grip_angled",2,1.25],["stock_ak_heavy",2,1.25],["scope_4x",2,1.3],["mag_ak45",2,1.3],
-        ["ammo_54r_ap",3,1.35],["muzzle_sup762",3,1.35],["muzzle_sup54r",3,1.35],["muzzle_brake762",3,1.3],["stock_m91_sniper",3,1.3]
+        ["ammo_54r_ap",3,1.35],["muzzle_sup762",3,1.35],["muzzle_sup54r",3,1.35],["muzzle_brake762",3,1.3],["stock_m91_sniper",3,1.3],
+        ["helmet_c3_aramid",2,1.25],["vest_c4_pe",3,1.3]
       ]
     }
   },

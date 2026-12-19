@@ -469,7 +469,7 @@ export class WeaponHandler {
       adsT: this.adsT, exert: p.exert, suppression: p.suppression,
       armFractured: p.body.armFractured() && p.body.painkiller <= 0,
       outOfBreath: p.breath.outOfBreath, staminaFrac: p.stamina / BAL.player.stamina.max,
-      crouch: p.crouch, holdMul: p.breath.swayMul(),
+      crouch: p.crouch, holdMul: p.breath.swayMul() * (p.buffMul ? p.buffMul('swayMul') : 1),
     });
     this.swayAmp += (target - this.swayAmp) * Math.min(1, dt * 3);
     // 숨이 빠를수록 빨리 흔들린다. 숨을 참으면 거의 멈춘다

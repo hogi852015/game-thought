@@ -1,4 +1,4 @@
-// 격자 인벤토리 화면 (레이드와 은신처가 같이 쓴다). 끌어서 놓기, R로 회전, 더블클릭 빠른 이동, 우클릭 메뉴.
+// 격자 인벤토리 화면 (레이드와 은신처가 같이 쓴다). 끌어서 놓기, R로 회전, Ctrl+클릭·더블클릭 빠른 이동, Alt+클릭 바로 장착, 우클릭 메뉴.
 import { ITEMS, WEAPONS, BAL } from '../core/data.js';
 import { repairQuote, repair, maxDur } from '../sim/hideout.js';
 import {
@@ -10,10 +10,13 @@ import { modFits, weaponSlots, canSwapInRaid } from '../sim/mods.js';
 import { MODS } from '../core/data.js';
 import { PART_IDS } from '../sim/body.js';
 import { playUI } from '../core/audio.js';
+import { bestSale } from '../sim/trade.js';
+import { medLeft } from '../sim/meds.js';
+import { survivalNow } from '../sim/survival.js';
 
 const CELL = 46;
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const TYPE_COLORS = { weapon: '#3b3f36', ammo: '#5b4b2b', mag: '#3a3a3a', armor: '#34402f', helmet: '#34402f', rig: '#3d4a33', backpack: '#3d4a33', med: '#5a2e2e', rad: '#4f5a1f', quest: '#6a4a14', junk: '#45423b', valuable: '#5d4f1e', mask: '#2e3c40', suit: '#5a5a1f', filter: '#2e3c40', mod: '#36403f', key: '#5e5a2a' };
+const TYPE_COLORS = { food: '#4d5a2a', weapon: '#3b3f36', ammo: '#5b4b2b', mag: '#3a3a3a', armor: '#34402f', helmet: '#34402f', rig: '#3d4a33', backpack: '#3d4a33', med: '#5a2e2e', rad: '#4f5a1f', quest: '#6a4a14', junk: '#45423b', valuable: '#5d4f1e', mask: '#2e3c40', suit: '#5a5a1f', filter: '#2e3c40', mod: '#36403f', key: '#5e5a2a' };
 
 export class InventoryUI {
   constructor(root, app) {
@@ -28,6 +31,8 @@ export class InventoryUI {
     addEventListener('mouseup', (e) => this.onUp(e));
     addEventListener('keydown', (e) => { if (this.drag && e.code === 'KeyR') { this.drag.rot = !this.drag.rot; this.updateGhost(); } });
     addEventListener('mousedown', (e) => { if (this.menu && !this.menu.contains(e.target)) this.closeMenu(); });
+    // Alt+클릭 뒤 Alt를 떼도 브라우저 메뉴로 포커스가 가지 않게
+    addEventListener('keyup', (e) => { if (e.key === 'Alt') e.preventDefault(); });
   }
   // 레이드 중에는 그 판의 캐릭터(두 번째 캐릭터일 수도 있다)의 장비
   get lo() { return this.app.raid?.loadout || this.app.profile.loadout; }
@@ -64,7 +69,7 @@ export class InventoryUI {
     wrap.append(this.renderEquip(), this.renderBody(), this.renderRight());
     r.appendChild(wrap);
     if (this.mode === 'raid') {
-      const help = el('div', 'inv-help', 'Tab 닫기 · 끌어서 옮기기(R 회전) · 더블클릭 빠른 이동 · 우클릭 메뉴 · 탄을 탄창에 놓으면 삽탄');
+      const help = el('div', 'inv-help', 'Tab 닫기 · 끌어서 옮기기(R 회전) · Ctrl+클릭/더블클릭 빠른 이동 · Alt+클릭 바로 장착 · 우클릭 메뉴(먹기·사용) · 탄을 탄창에 놓으면 삽탄');
       r.appendChild(help);
     }
   }
@@ -105,6 +110,18 @@ export class InventoryUI {
     hp.appendChild(el('div', 'weight ' + (w > W.overloaded ? 'bad' : w > W.heavy ? 'warn' : ''), `무게 ${w.toFixed(1)} kg ${w > W.overloaded ? '(과적)' : w > W.heavy ? '(무거움)' : ''}`));
     const dose = this.mode === 'raid' ? this.raid?.player.dose : this.app.profile.dose;
     hp.appendChild(el('div', 'dose', `누적 피폭 ${Math.round(dose || 0)}`));
+    // 에너지·수분 게이지
+    const sv = this.mode === 'raid' && this.raid?.player?.energy != null ? this.raid.player : survivalNow(this.app.profile);
+    const low = BAL.survival.lowAt;
+    for (const [k, name, color] of [['energy', '에너지', '#c9a23a'], ['hydration', '수분', '#3a8fc9']]) {
+      const v = sv[k], row = el('div', 'hp-row');
+      row.appendChild(el('span', 'hp-name', name));
+      const bar = el('span', 'hp-bar'); const fill = el('i'); fill.style.width = `${v}%`; fill.style.background = v < low ? '#b33' : color;
+      bar.appendChild(fill); row.appendChild(bar);
+      row.appendChild(el('span', 'hp-num', `${Math.round(v)}/${BAL.survival.max}`));
+      hp.appendChild(row);
+    }
+    if (this.mode !== 'raid') hp.appendChild(el('div', 'muted', '은신처에서는 10분이면 가득 찬다'));
     col.appendChild(hp);
     return col;
   }
@@ -177,12 +194,18 @@ export class InventoryUI {
     }
     if (inst.dur != null && d.durability) badge = `${Math.round(inst.dur)}/${Math.round(maxDur(inst))}`;
     if (d.type === 'mask') badge = inst.filter > 0 ? `필터 ${Math.round(inst.filter)}s` : '필터 없음';
+    if (d.medHp) badge = `${Math.ceil(medLeft(inst))}/${d.medHp}`;
     if (badge) it.appendChild(el('span', 'item-badge', badge));
     if (this.raid?.weapons?.loading?.mag === inst) it.classList.add('loading');
     it.addEventListener('mousedown', (e) => {
-      if (e.button === 0) { e.preventDefault(); this.startDrag(inst, src, e); }
+      if (e.button !== 0) return;
+      e.preventDefault();
+      // Ctrl+클릭: 반대편으로 바로 옮기기, Alt+클릭: 바로 장착(장착한 건 벗기)
+      if (e.ctrlKey || e.metaKey) { this.tip.style.display = 'none'; this.quickMove(inst, src); return; }
+      if (e.altKey) { this.tip.style.display = 'none'; this.quickEquip(inst, src); return; }
+      this.startDrag(inst, src, e);
     });
-    it.addEventListener('dblclick', () => this.quickMove(inst, src));
+    it.addEventListener('dblclick', (e) => { if (!e.ctrlKey && !e.metaKey && !e.altKey) this.quickMove(inst, src); });
     it.addEventListener('contextmenu', (e) => { e.preventDefault(); this.openMenu(inst, src, e); });
     it.addEventListener('mouseenter', () => this.showTip(inst, it));
     it.addEventListener('mouseleave', () => { this.tip.style.display = 'none'; });
@@ -205,7 +228,14 @@ export class InventoryUI {
       else lines.push('남은 탄은 V(탄창 확인), B(약실 확인)로 본다');
     }
     if (d.type === 'mod') lines.push(modDesc(inst.id), '총 위에 끌어다 놓거나 총 우클릭 → 개조');
-    if (d.useTime) lines.push(`사용 ${d.useTime}초 (우클릭 → 사용)`);
+    if (d.material) lines.push(`재질: ${BAL.armor.materials[d.material].name} · ${materialNote(d.material)}`);
+    if (d.medHp) lines.push(`남은 치료량 ${Math.ceil(medLeft(inst))}/${d.medHp} · 체력 1당 1 · 출혈 ${d.bleedCost}${d.fractureCost ? ` · 골절 ${d.fractureCost}` : ' · 골절은 못 고친다'}`, '우클릭 → 사용: 출혈부터 막고 가장 다친 부위부터 채운다. 움직이면 멈춘다');
+    if (d.type === 'food') lines.push(foodLine(d));
+    if (d.useTime) lines.push(`${d.type === 'food' ? '먹는 데' : '사용'} ${d.useTime}초 (우클릭 → ${d.type === 'food' ? '먹기' : '사용'})`);
+    if (d.type !== 'quest' && inst.uid != null) {
+      const b = bestSale(this.app.profile, inst);
+      if (b && b.price > 0) lines.push(`가장 비싸게 사는 상인: ${b.name} ₽${b.price.toLocaleString()}`);
+    }
     if (d.type === 'quest') lines.push('퀘스트 아이템');
     if (d.type === 'key') lines.push(`${d.desc}`, `남은 사용 ${inst.uses ?? d.uses}/${d.uses}회 · 0회가 되면 부러진다`);
     this.tip.innerHTML = lines.join('<br>');
@@ -319,15 +349,39 @@ export class InventoryUI {
     if (this.mode === 'hideout' && this.loot?.grid) g.push(this.loot.grid);
     return g;
   }
+  /**
+   * 빠른 이동(Ctrl+클릭·더블클릭): 반대편으로 바로 옮긴다.
+   * 상자·시체·창고 ↔ 내 가방. 상인 화면에서는 판다. 레이드에서 상자를 안 열었으면 배낭 ↔ 주머니·조끼.
+   */
   quickMove(inst, src) {
+    if (this.app.quickMoveHook?.(inst, src)) return;
     let targets;
+    const bp = this.lo.equip.backpack;
     if (src.owner === 'loot') targets = carryGrids(this.lo);
     else if (this.loot?.grid) targets = [this.loot.grid];
-    else return;
+    else if (bp && src.owner === bp) targets = [...this.lo.pockets, ...(this.lo.equip.rig?.grids || [])];
+    else if (bp && !src.slot) targets = bp.grids;
+    else return this.note('옮길 곳이 없다');
+    targets = targets.filter((g) => !(inst.grids || []).includes(g));
     if (this.inRaid() && targets.includes(this.lo.secure)) targets = targets.filter((g) => g !== this.lo.secure);
+    if (src.slot && inst.grids?.some((g) => g.items.length)) return this.note('안에 든 걸 먼저 빼야 한다');
     this.detach(inst, src);
     if (!autoInsert(targets, inst)) { this.restore(inst, src); return this.note('넣을 자리가 없다'); }
+    if ((src.slot === 'primary' || src.slot === 'secondary') && this.raid) this.raid.weapons.rebuildGun?.();
     playUI('pickup'); this.afterChange(); this.render();
+  }
+  /** Alt+클릭: 장비면 맞는 칸에 바로 장착, 이미 장착한 거면 벗어서 가방에 */
+  quickEquip(inst, src) {
+    const d = ITEMS[inst.id];
+    if (src.slot) {
+      this.detach(inst, src);
+      if (!autoInsert(this.allGrids().filter((g) => !(inst.grids || []).includes(g)), inst)) { this.restore(inst, src); return this.note('자리가 없다'); }
+      if ((src.slot === 'primary' || src.slot === 'secondary') && this.raid) this.raid.weapons.rebuildGun?.();
+      playUI('zip'); this.afterChange(); this.render(); return;
+    }
+    if (!d.slot) return this.note('장착하는 물건이 아니다');
+    const slot = d.type === 'weapon' ? (d.slot === 'secondary' && !this.lo.equip.secondary ? 'secondary' : 'primary') : d.slot;
+    this.moveToSlot(inst, src, slot);
   }
   /** 아이템 위에 다른 아이템을 놓았을 때 */
   combine(inst, src, target) {
@@ -385,7 +439,7 @@ export class InventoryUI {
     const d = ITEMS[inst.id];
     const m = el('div', 'ctx');
     const add = (label, fn) => { const b = el('div', 'ctx-item', label); b.onclick = () => { this.closeMenu(); fn(); }; m.appendChild(b); };
-    if (this.inRaid() && (d.type === 'med' || d.type === 'rad') && src.grid) add('사용', () => this.raid.player.useItem(inst, src.grid));
+    if (this.inRaid() && (d.type === 'med' || d.type === 'rad' || d.type === 'food') && src.grid) add(d.type === 'food' ? (d.energy > (d.hydration || 0) ? '먹기' : '마시기') : '사용', () => this.raid.player.useItem(inst, src.grid));
     if (d.slot && !src.slot) add('장착', () => this.moveToSlot(inst, src, d.type === 'weapon' ? (d.slot === 'secondary' && !this.lo.equip.secondary ? 'secondary' : 'primary') : d.slot));
     if (src.slot) add('벗기 (가방에 넣기)', () => { this.detach(inst, src); if (!autoInsert(this.allGrids().filter((g) => !(inst.grids || []).includes(g)), inst)) { this.restore(inst, src); this.note('자리가 없다'); } this.afterChange(); this.render(); });
     if (d.type === 'mag') {
@@ -428,3 +482,32 @@ export class InventoryUI {
   note(t) { if (this.raid && this.mode === 'raid') this.raid.hud.note(t); else this.app.toast?.(t); }
 }
 
+
+const MAT_NOTES = {
+  aramid: '가볍고 수리로 덜 상한다. 대신 빨리 닳고 탄을 튕기지 못한다',
+  uhmwpe: '가볍고 무난하다. 아주 비스듬히 맞아야 튕긴다',
+  steel: '무겁지만 잘 안 닳고 비스듬한 탄을 잘 튕긴다',
+  ceramic: '관통은 잘 막지만 맞을수록 빨리 깨지고 수리하면 많이 상한다',
+  titanium: '가볍고 튼튼하며 비스듬한 탄을 잘 튕긴다',
+  composite: '무난하다',
+};
+function materialNote(m) {
+  const deg = BAL.armor.materials[m].ricochetDeg;
+  return `${MAT_NOTES[m] || ''}${deg != null ? ` (${deg}° 넘게 비스듬하면 도탄)` : ''}`;
+}
+function foodLine(d) {
+  const f = [];
+  if (d.energy) f.push(`에너지 ${d.energy > 0 ? '+' : ''}${d.energy}`);
+  if (d.hydration) f.push(`수분 ${d.hydration > 0 ? '+' : ''}${d.hydration}`);
+  if (d.painkillerSeconds) f.push(`진통 ${d.painkillerSeconds}초`);
+  if (d.doseReduce) f.push(`피폭 −${d.doseReduce}`);
+  const b = d.buff;
+  if (b) {
+    const e = [];
+    if (b.staminaRegenMul) e.push(`스태미나 회복 ×${b.staminaRegenMul}`);
+    if (b.swayMul) e.push(`조준 흔들림 ×${b.swayMul}`);
+    if (b.afterHydration) e.push(`끝나면 수분 ${b.afterHydration}`);
+    f.push(`${b.seconds}초간 ${e.join(', ')}`);
+  }
+  return f.join(' · ');
+}

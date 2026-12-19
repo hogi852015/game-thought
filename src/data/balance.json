@@ -45,7 +45,35 @@
   "blockedDamage": 0.25,
   "durLossPenetrated": 0.25,
   "durLossBlocked": 0.6,
-  "minProtectionAtZeroDurability": 0.35
+  "minProtectionAtZeroDurability": 0.35,
+  "materials": {
+   "_doc": "durLossMul = 맞을 때 내구도 닳는 배율, repairLossMul = 수리할 때 최대 내구도 줄어드는 배율, ricochetDeg = 이 각도(면의 수직에서 잰 입사각, 도) 넘게 비스듬히 맞으면 튕긴다(null = 안 튕김). 관통력이 방호값보다 높으면 그만큼 ricochetPenDeg 씩 더 비스듬해야 튕긴다",
+   "aramid":    { "name": "아라미드",   "durLossMul": 1.3, "repairLossMul": 0.5, "ricochetDeg": null },
+   "uhmwpe":    { "name": "폴리에틸렌", "durLossMul": 1.0, "repairLossMul": 0.8, "ricochetDeg": 72 },
+   "steel":     { "name": "강철",       "durLossMul": 0.6, "repairLossMul": 0.4, "ricochetDeg": 52 },
+   "ceramic":   { "name": "세라믹",     "durLossMul": 1.6, "repairLossMul": 1.8, "ricochetDeg": 74 },
+   "titanium":  { "name": "티타늄",     "durLossMul": 0.8, "repairLossMul": 0.6, "ricochetDeg": 56 },
+   "composite": { "name": "복합재",     "durLossMul": 1.0, "repairLossMul": 1.0, "ricochetDeg": 62 }
+  },
+  "ricochetPenDeg": 1.0,
+  "ricochetMaxDeg": 88,
+  "ricochetDamage": 0.05,
+  "ricochetDurLoss": 0.2,
+  "ricochetSpeedKeep": 0.6,
+  "ricochetMaxBounces": 2
+ },
+ "survival": {
+  "_doc": "에너지(음식)·수분 0~100. 레이드 중에만 초당 줄고, 은신처에서는 regenFullSeconds 실시간에 0→100 회복. 달리기·과적·오염 구역이면 더 빨리 준다. lowAt 아래면 스태미나 최대치 lowStaminaMul 배, 0이면 몸통부터 초당 zeroDamage 씩 깎인다(둘 다 0이면 두 배)",
+  "max": 100,
+  "energyPerSecond": 0.0167,
+  "hydrationPerSecond": 0.025,
+  "sprintMul": 2.0,
+  "heavyMul": 1.3,
+  "radHydrationMul": 1.6,
+  "lowAt": 20,
+  "lowStaminaMul": 0.7,
+  "zeroDamage": 0.15,
+  "regenFullSeconds": 600
  },
  "player": {
   "walkSpeed": 4.3,

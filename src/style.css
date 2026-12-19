@@ -157,3 +157,8 @@ svg.plan .plan-name { font-size: 1.15px; fill: #e8e0c0; pointer-events: none; }
 .map-pick .map-card.sel { opacity: 1; border-color: #c9b458; }
 .map-pick .map-card small { color: #c9b458; font-size: 0.6em; }
 .transit-screen { position: fixed; inset: 0; background: #050605; color: #b8c4b0; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 60; font-size: 20px; gap: 10px; text-align: center; }
+.tod-pick { display: flex; gap: 12px; margin: 12px 0; flex-wrap: wrap; }
+.tod-pick .tod-card { flex: 1 1 320px; cursor: pointer; opacity: 0.7; border: 2px solid transparent; background: #1d1e19; padding: 6px 14px; }
+.tod-pick .tod-card.sel { opacity: 1; border-color: #c9b458; }
+.tod-pick .tod-card small { color: #c9b458; font-size: 0.75em; }
+.tod-pick .tod-card p { margin: 4px 0 2px; font-size: 0.9em; }

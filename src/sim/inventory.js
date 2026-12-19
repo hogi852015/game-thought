@@ -104,8 +104,8 @@ export function weightOf(inst) {
   return w;
 }
 
-export const EQUIP_SLOTS = ['primary', 'secondary', 'helmet', 'armor', 'rig', 'backpack', 'mask', 'suit'];
-export const SLOT_NAMES = { primary: '주무기', secondary: '보조무기', helmet: '헬멧', armor: '방탄복', rig: '조끼', backpack: '배낭', mask: '방독면', suit: '방호복' };
+export const EQUIP_SLOTS = ['primary', 'secondary', 'helmet', 'armor', 'rig', 'backpack', 'mask', 'suit', 'nvg'];
+export const SLOT_NAMES = { primary: '주무기', secondary: '보조무기', helmet: '헬멧', armor: '방탄복', rig: '조끼', backpack: '배낭', mask: '방독면', suit: '방호복', nvg: '야간투시경' };
 
 export function newLoadout(secureTier = 'alpha') {
   const [sw, sh] = BAL.player.secureSizes[secureTier];

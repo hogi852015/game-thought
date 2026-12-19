@@ -318,5 +318,11 @@
    "rusty": { "name": "녹슨 철판 문", "kicks": 3 },
    "safe": { "name": "금고", "kicks": 0 }
   }
+ },
+ "night": {
+  "_doc": "밤 레이드(출격 전 선택). visibility* = 플레이어가 맨눈으로 보는 거리(m, 어두운 안개로 표현): 바깥 달빛, 실내, 손전등 켬, 발전기 조명 아래, 야간투시경. enemySight = 적이 맨눈으로 플레이어를 보는 거리. flashlightSeen = 손전등을 켜면 적이 보는 거리. litSeen = 발전기 조명 아래 서 있을 때 적이 보는 거리. litRangeFrac = 조명 반경 중 밝다고 치는 비율. enemyKeep = 적 수 비율(0.7 = 30% 적음). lootBonusChance = 상자마다 한 번 더 굴릴 확률",
+  "visibility": 28, "visibilityIndoors": 14, "visibilityFlashlight": 42, "visibilityLit": 70, "visibilityNvg": 95,
+  "enemySight": 30, "flashlightSeen": 80, "litSeen": 60, "litRangeFrac": 0.75,
+  "enemyKeep": 0.7, "lootBonusChance": 0.6
  }
 }

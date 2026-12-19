@@ -237,6 +237,7 @@ export class InventoryUI {
       if (b && b.price > 0) lines.push(`가장 비싸게 사는 상인: ${b.name} ₽${b.price.toLocaleString()}`);
     }
     if (d.type === 'quest') lines.push('퀘스트 아이템');
+    if (d.type === 'nvg') lines.push(d.desc);
     if (d.type === 'key') lines.push(`${d.desc}`, `남은 사용 ${inst.uses ?? d.uses}/${d.uses}회 · 0회가 되면 부러진다`);
     this.tip.innerHTML = lines.join('<br>');
     const r = anchor.getBoundingClientRect();

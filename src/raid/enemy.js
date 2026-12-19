@@ -9,6 +9,7 @@ import { rollLoot } from '../sim/loot.js';
 import { pickWeighted, rand, randInt, chance, clamp } from '../core/rng.js';
 import { playGunshot, playUI } from '../core/audio.js';
 import { dropAt, flightTime } from '../sim/ballistics.js';
+import { enemySightRange, detectTimeMul } from '../sim/night.js';
 
 const AI = BAL.ai;
 const HR = BAL.ai.hitReact;
@@ -128,7 +129,8 @@ export class Enemy {
     const dx = pe[0] - me[0], dz = pe[2] - me[2];
     const d = Math.hypot(dx, dz);
     const dark = raid.inDark(pl.pos[0], pl.pos[2], pl.pos[1]);
-    const range = dark && !pl.flashlight ? AI.sightRangeDark : AI.sightRange * (this.state === 'combat' ? 1.6 : 1);
+    const light = { night: raid.night, dark, flashlight: pl.flashlight, lit: raid.lit };
+    const range = enemySightRange({ ...light, combat: this.state === 'combat' });
     let see = false;
     if (d < range) {
       const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
@@ -145,7 +147,7 @@ export class Enemy {
       let t = d <= AI.detectNear ? AI.detectNearSeconds * Math.max(0.3, d / AI.detectNear)
         : AI.detectNearSeconds + (AI.detectFarSeconds - AI.detectNearSeconds) * ((d - AI.detectNear) / (AI.detectFar - AI.detectNear));
       if (pl.crouch > 0.5) t *= AI.detectCrouchMul;
-      if (dark) t *= pl.flashlight ? AI.detectFlashlightInDarkMul * AI.detectDarkMul : AI.detectDarkMul;
+      t *= detectTimeMul(light);
       if (this.state === 'combat' || this.state === 'search') t *= 0.4;
       this.aware = Math.min(1.5, this.aware + dt / t);
     } else this.aware = Math.max(0, this.aware - dt * AI.detectDecayPerSecond);

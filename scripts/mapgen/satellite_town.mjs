@@ -326,6 +326,10 @@ const enemyGroups = [
   { squad: 'plaza', faction: 'cultist', count: [1, 3], patrolRadius: 14, name: '광장', chance: 0.7, spots: [[30, -30], [-20, 28], [56, 0], [44, 18]] },
 ];
 // 광장 위(단 위) 순찰: 높이 4
+// PMC 순찰 분대(60%): 동쪽 큰길 → 북쪽 큰길 → 서쪽 길 → 남쪽 큰길을 돌고 끝에서 되돌아온다. 밴딧·광신도와 마주치면 싸운다
+enemyGroups.push({ squad: 'pmc_patrol', faction: 'pmc', count: [3, 4], patrolRadius: 6, name: 'PMC 순찰 분대', chance: 0.6,
+  spots: [[66, 120], [64, 126], [68, 114], [66, 132]],
+  route: [[66, 120], [66, 73], [-40, 73], [-93, 40], [-93, -75], [0, -75], [66, -75]] });
 enemyGroups.push({ squad: 'plaza_top', faction: 'cultist', count: [1, 2], patrolRadius: 9, name: '광장 단 위', chance: 0.6, spots: [[0, -18, 4], [-14, 0, 4], [16, 2, 4]] });
 
 // ---------------------------------------------------------------- 탈출구·트랜짓·상호작용

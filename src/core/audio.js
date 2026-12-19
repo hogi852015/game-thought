@@ -52,7 +52,7 @@ function noise(t0, dur, dest, { type = 'lowpass', freq = 1000, q = 0.7, gain = 1
   src.playbackRate.value = 0.8 + Math.random() * 0.4;
   const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
   const g = ctx.createGain();
-  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(gain, t0 + attack);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(Math.max(0.0001, gain), t0 + attack); // 0 이면 지수 램프가 예외를 던진다(먼 총성)
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
   src.connect(f); f.connect(g); g.connect(dest);
   src.start(t0, Math.random() * 1.5); src.stop(t0 + dur + 0.05);
@@ -62,7 +62,7 @@ function tone(t0, dur, dest, { type = 'sine', freq = 440, freqEnd = null, gain =
   const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t0);
   if (freqEnd) o.frequency.exponentialRampToValueAtTime(freqEnd, t0 + dur);
   const g = ctx.createGain();
-  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(gain, t0 + attack);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(Math.max(0.0001, gain), t0 + attack); // 0 이면 지수 램프가 예외를 던진다(먼 총성)
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   o.connect(g); g.connect(dest); o.start(t0); o.stop(t0 + dur + 0.05);
   return g;
@@ -176,6 +176,14 @@ export function playUI(name, pos = null) {
     case 'scratch': { const g = Math.max(0.1, distGain(distOf(pos), 50)); for (let i = 0; i < 4; i++) noise(t + i * 0.18, 0.15, dest, { type: 'bandpass', freq: 2500 + i * 300, q: 3, gain: 0.25 * g, attack: 0.02, decay: 0.14 }); break; }
     case 'claw': noise(t, 0.2, dest, { type: 'bandpass', freq: 1800, q: 1.5, gain: 0.7 }); tone(t, 0.3, dest, { type: 'sawtooth', freq: 110, freqEnd: 60, gain: 0.3 }); break;
     case 'bark': noise(t, 0.3, dest, { type: 'bandpass', freq: 600, q: 2, gain: 0.25 * Math.max(0.15, distGain(distOf(pos), 70)), attack: 0.03, decay: 0.28 }); break;
+    case 'radio': { // 무전: 지직 + 짧은 삐 소리
+      const g = Math.max(0.1, distGain(distOf(pos), 45));
+      noise(t, 0.22, dest, { type: 'bandpass', freq: 2400, q: 1.2, gain: 0.22 * g, attack: 0.01, decay: 0.2 });
+      tone(t + 0.02, 0.07, dest, { type: 'square', freq: 1450, gain: 0.05 * g });
+      noise(t + 0.9, 0.18, dest, { type: 'bandpass', freq: 2100, q: 1.5, gain: 0.18 * g, attack: 0.01, decay: 0.16 });
+      break;
+    }
+    case 'smokePop': { const g = Math.max(0.1, distGain(distOf(pos), 60)); noise(t, 0.12, dest, { type: 'lowpass', freq: 900, gain: 0.5 * g }); noise(t + 0.05, 2.2, dest, { type: 'bandpass', freq: 2600, q: 0.6, gain: 0.16 * g, attack: 0.1, decay: 2.0 }); break; }
     case 'grenadePin': tone(t, 0.05, dest, { type: 'square', freq: 2600, gain: 0.08 }); break;
     case 'chant': { // 광신도 찬송: 낮게 웅얼대는 여러 목소리(모음 소리)
       const g = Math.max(0.05, distGain(distOf(pos), 60));

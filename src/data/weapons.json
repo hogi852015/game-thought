@@ -344,6 +344,54 @@
      "stock_m91_sniper"
     ]
    }
+  },
+  "rifle_svk": {
+   "caliber": "7.62x54R",
+   "mode": "semi",
+   "rpm": 240,
+   "mag": 10,
+   "reload": 2.4,
+   "ammo": [
+    "ammo_54r_lps",
+    "ammo_54r_ap"
+   ],
+   "spread": {
+    "hip": 1.4,
+    "ads": 0.0,
+    "move": 2.2,
+    "perShot": 0.0,
+    "max": 1.4
+   },
+   "recoil": [
+    [
+     2.2,
+     0.25
+    ]
+   ],
+   "recoilReset": 0.55,
+   "adsFov": 48,
+   "adsTime": 0.3,
+   "soundRadius": 220,
+   "sound": "rifle",
+   "view": {
+    "len": 1.0,
+    "color": "#2f3326"
+   },
+   "magItem": "mag_svk10",
+   "velocityMul": 0.98,
+   "zero": 100,
+   "mags": [
+    "mag_svk10"
+   ],
+   "slots": {
+    "scope": [
+     "scope_dot",
+     "scope_4x"
+    ],
+    "muzzle": [
+     "muzzle_sup54r"
+    ]
+   }
   }
  }
 }

@@ -1,5 +1,7 @@
 // 인간 적 AI. 상태: 순찰 → 의심(확인하러 감) → 전투 → 수색 → 복귀, (밴딧) 후퇴, 사망.
 // 인지(시야 게이지·청각)는 정해진 주기로 블랙보드에 쓰고, 판단은 0.3초마다 그 값을 읽는다.
+// 표적은 플레이어만이 아니다: 적대 팩션 NPC 도 보고 쏜다(PMC ↔ 밴딧·광신도, 청소부는 구역 침입자). 표적마다 발견 게이지가 따로 찬다.
+// 분대 전술 팩션(PMC)은 squadObj(src/raid/squad.js)가 순찰 대열·무전·역할(제압·우회·엄호)·연막 후퇴를 맡는다.
 import * as THREE from 'three';
 import { BAL, ENEMIES, WEAPONS, AMMO, ITEMS, MODS } from '../core/data.js';
 import { weaponStats } from '../sim/mods.js';
@@ -9,11 +11,14 @@ import { rollLoot } from '../sim/loot.js';
 import { pickWeighted, rand, randInt, chance, clamp } from '../core/rng.js';
 import { playGunshot, playUI } from '../core/audio.js';
 import { dropAt, flightTime } from '../sim/ballistics.js';
-import { enemySightRange, detectTimeMul } from '../sim/night.js';
+import { enemySightRange, detectTimeMul, litAt } from '../sim/night.js';
+import { npcHostile, fightsNpcs, compassWord, fillBark } from '../sim/factions.js';
 
 const AI = BAL.ai;
 const HR = BAL.ai.hitReact;
 const deg = THREE.MathUtils.degToRad;
+const SQ = BAL.ai.squad;
+const isDead = (t) => !t || t.dead || t.body?.dead;
 
 // 부위 히트박스 (지역 좌표: 발=0, 앞=-z)
 const HEAD_RADIUS = 0.13; // 도탄 계산용 헬멧 반지름(m)
@@ -34,6 +39,9 @@ export class Enemy {
     this.f = ENEMIES.factions[spec.faction];
     this.home = [spec.pos[0], spec.pos[1]];
     this.patrolRadius = spec.patrolRadius ?? 12;
+    // 구역을 지키는 적: 청소부(팩션 전체) 또는 맵에서 leash 를 준 분대(PMC 경비 분대). 구역 밖으로는 쫓아가지 않는다
+    this.leash = spec.leash ?? this.f.leash;
+    this.holdZone = !!this.f.holdZone || spec.leash != null;
     // 건물 안 자리는 [x, z, 층 높이] (계단참·복도)
     this.homeY = spec.pos[2] ?? raid.col.groundAt(spec.pos[0], spec.pos[1]);
     this.pos = [spec.pos[0], this.homeY + (spec.pos[2] != null ? 0.05 : 0), spec.pos[1]];
@@ -43,6 +51,7 @@ export class Enemy {
     this.moveState = { onGround: true };
     this.body = new Body();
     const lo = pickWeighted(this.f.loadouts);
+    this.loadoutRole = lo.role || null; // 분대 역할 나눌 때 참고(SMG = 우회, 지정사수 = 엄호)
     this.weapon = newItem(lo.weapon);
     this.wdef = WEAPONS[lo.weapon];
     this.ammoId = lo.ammo;
@@ -55,7 +64,11 @@ export class Enemy {
     this.armor = lo.armor ? newItem(lo.armor) : null;
     this.helmet = lo.helmet ? newItem(lo.helmet) : null;
     this.grenades = this.f.grenades || 0;
-    // 블랙보드
+    this.smokes = this.f.smokes || 0;
+    // 블랙보드. awareOf = 표적별 발견 게이지(플레이어·다른 팩션 NPC), target = 지금 싸우는 상대(null 이면 플레이어)
+    this.awareOf = new Map(); this.target = null; this.grudges = new Set();
+    this.fightsNpcs = fightsNpcs(this.factionId);
+    this.squadObj = null; this.role = null; this.flankGoal = null; this.flanking = false; this.crouch = 0;
     this.aware = 0; this.canSee = false; this.seenAt = -99; this.lastKnown = null; this.heardAt = null; this.heardTime = -99;
     this.lastHurt = -99; this.damageWindow = 0;
     this.state = null; this.stateTime = 0; this.queued = null;
@@ -89,6 +102,12 @@ export class Enemy {
     if (this.armor) { const v = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.42, 0.32), new THREE.MeshStandardMaterial({ color: ITEMS[this.armor.id].class >= 4 ? '#2c3328' : '#3b4a5a', roughness: 0.8 })); v.position.set(0, 1.27, 0); g.add(v); }
     if (this.helmet) { const hm = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2b302a', roughness: 0.7 })); hm.position.set(0, 1.68, 0); g.add(hm); }
     if (this.factionId === 'cleaner') { const vz = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.02), new THREE.MeshStandardMaterial({ color: '#111', emissive: '#331100' })); vz.position.set(0, 1.66, -0.13); g.add(vz); }
+    // 무전 분대(PMC): 등에 무전기와 안테나
+    if (this.f.radio) {
+      const rm = new THREE.MeshStandardMaterial({ color: '#1f231b', roughness: 0.8 });
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.1), rm); box.position.set(0.1, 1.32, 0.2); g.add(box);
+      const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.55, 4), rm); ant.position.set(0.16, 1.68, 0.22); g.add(ant);
+    }
     // 총
     const gun = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, this.wdef.view.len), new THREE.MeshStandardMaterial({ color: '#1a1a1a' }));
     gun.position.set(0.12, 1.3, -0.3); g.add(gun); this.gunMesh = gun;
@@ -99,19 +118,38 @@ export class Enemy {
 
   eye() { return [this.pos[0], this.pos[1] + 1.6, this.pos[2]]; }
   center() { return [this.pos[0], this.pos[1] + 1.1, this.pos[2]]; }
+  chest() { return [this.pos[0], this.pos[1] + 1.25, this.pos[2]]; }
+  /** 플레이어에 대한 발견 게이지(예전 코드·두 번째 캐릭터 규칙이 쓰는 값) */
+  get aware() { return this.awareOf.get(this.raid.player) || 0; }
+  set aware(v) { this.awareOf.set(this.raid.player, v); }
+  /** 지금 싸우는 상대. 표적이 없거나 죽었으면 플레이어 */
+  tgt() { return this.target && !isDead(this.target) ? this.target : this.raid.player; }
+  targetIsPlayer() { return this.tgt() === this.raid.player; }
+  distToTarget() { const p = this.tgt().pos; return Math.hypot(p[0] - this.pos[0], p[2] - this.pos[2]); }
+  hostileTo(o) { return npcHostile(this, o, this.grudges.has(o)); }
+  /** 분대 순찰 경로가 있으면 분대가 정한 자리, 아니면 처음 자리 [x,z] */
+  homeXZ() { return this.squadObj?.route ? this.squadObj.homeFor(this) : this.home; }
+  /** 이 NPC 가 서 있는 곳의 밝기(밤에 다른 NPC 가 볼 때). 0.15초마다 한 번만 계산 */
+  lightInfo() {
+    const raid = this.raid;
+    if (this._lightAt === raid.time) return this._light;
+    this._lightAt = raid.time;
+    this._light = { night: raid.night, dark: raid.inDark(this.pos[0], this.pos[2], this.pos[1]), flashlight: false, lit: raid.night ? litAt(raid.map.lights, raid.power, this.pos[0], this.pos[1] + 1, this.pos[2]) : false };
+    return this._light;
+  }
 
   changeState(s) {
     if (this.state === s) return;
     this.prevState = this.state;
     this.state = s; this.stateTime = 0;
-    this.path = null;
-    if (s === 'combat') { this.reactT = this.f.reaction * rand(0.9, 1.15); this.burstLeft = this.wdef.mode === 'auto' ? randInt(...this.f.burst) : 1; this.burstT = 0; if (this.prevState !== 'combat') { this.bark('spot'); } }
-    if (s === 'search') { this.searchUntil = rand(...AI.searchSeconds); this.bark('search'); }
-    if (s === 'retreat') this.bark('retreat');
+    this.path = null; this.goal = null; // 이전 상태의 목적지가 남으면 새 상태(후퇴 등)가 길을 안 찾는다
+    if (s === 'combat') { this.reactT = this.f.reaction * rand(0.9, 1.15); this.burstLeft = this.wdef.mode === 'auto' ? randInt(...this.f.burst) : 1; this.burstT = 0; if (this.prevState !== 'combat') { this.bark('spot', { dir: this.lastKnown ? compassWord(this.pos, this.lastKnown) : '' }); } this.tookCover = false; }
+    if (s === 'search') { this.searchUntil = this.searchShort ? SQ.clearSearch : rand(...AI.searchSeconds); this.searchShort = false; this.bark('search'); }
+    if (s === 'retreat' && !this.squadRetreat) this.bark('retreat');
     this.raid.debugState?.(this);
   }
-  bark(k) {
-    const text = this.f.barks[k];
+  bark(k, vars = {}) {
+    const text = fillBark(this.f.barks[k], vars);
     if (!text) return;
     playUI('bark', this.eye());
     const d = this.distToPlayer();
@@ -120,16 +158,45 @@ export class Enemy {
   distToPlayer() { const p = this.raid.player.pos; return Math.hypot(p[0] - this.pos[0], p[2] - this.pos[2]); }
 
   // ---------- 인지 ----------
+  /** 플레이어와 적대 NPC 를 모두 살펴 표적별 발견 게이지를 채우고, 가장 가까이 보이는 상대를 표적으로 삼는다 */
   sense(dt) {
     const raid = this.raid, pl = raid.player;
-    if (pl.body.dead) { this.canSee = false; return; }
-    // 두 번째 캐릭터(밴딧 차림)는 밴딧이 적으로 보지 않는다
-    if (raid.ignoresPlayer(this)) { this.canSee = false; this.aware = Math.max(0, this.aware - dt * AI.detectDecayPerSecond); return; }
-    const pe = pl.eye(), me = this.eye();
+    let best = null, bestScore = Infinity;
+    const consider = (t, r) => {
+      if (!r.known) return;
+      const score = r.d * (t === this.target ? 0.6 : 1); // 지금 표적을 쉽게 바꾸지 않는다
+      if (score < bestScore) { bestScore = score; best = t; }
+    };
+    // 플레이어: 두 번째 캐릭터(밴딧 차림)는 밴딧이 적으로 보지 않는다
+    if (pl.body.dead || raid.ignoresPlayer(this)) this.aware = Math.max(0, this.aware - dt * AI.detectDecayPerSecond);
+    else consider(pl, this.look(pl, dt, true));
+    // 다른 팩션 NPC
+    if (this.fightsNpcs || this.grudges.size) {
+      for (const o of raid.enemies) {
+        if (o === this || o.dead) continue;
+        if (!this.hostileTo(o)) { if (this.awareOf.has(o)) this.awareOf.delete(o); continue; }
+        consider(o, this.look(o, dt, false));
+      }
+    }
+    for (const t of this.awareOf.keys()) if (t !== pl && isDead(t)) { this.awareOf.delete(t); this.grudges.delete(t); }
+    const was = this.canSee ? this.target : null;
+    this.canSee = !!best;
+    if (best) {
+      this.target = best;
+      this.seenAt = raid.time; this.lastKnown = [best.pos[0], best.pos[1], best.pos[2]];
+      // 새로 발견: 분대에 무전
+      if (was !== best) this.squadObj?.report(this, best, this.lastKnown);
+    }
+  }
+  /** 표적 t 하나를 본다: 거리·시야각·가림·연막·밤 밝기. 발견 게이지를 채우거나 줄이고 {known, d} 를 돌려준다 */
+  look(t, dt, isPlayer) {
+    const raid = this.raid;
+    const pe = t.eye(), me = this.eye();
     const dx = pe[0] - me[0], dz = pe[2] - me[2];
     const d = Math.hypot(dx, dz);
-    const dark = raid.inDark(pl.pos[0], pl.pos[2], pl.pos[1]);
-    const light = { night: raid.night, dark, flashlight: pl.flashlight, lit: raid.lit };
+    const light = isPlayer
+      ? { night: raid.night, dark: raid.inDark(t.pos[0], t.pos[2], t.pos[1]), flashlight: t.flashlight, lit: raid.lit }
+      : t.lightInfo();
     const range = enemySightRange({ ...light, combat: this.state === 'combat' });
     let see = false;
     if (d < range) {
@@ -137,38 +204,61 @@ export class Enemy {
       const cosA = (fx * dx + fz * dz) / Math.max(1e-6, d);
       const wide = this.state === 'combat' && d < 12;
       if (wide || cosA > Math.cos(deg(AI.fovDegrees / 2))) {
-        // 머리와 가슴 두 점 (낮은 엄폐물 뒤도 제대로)
-        const chest = pl.chest();
-        see = raid.col.lineClear(me, pe) || raid.col.lineClear(me, chest);
+        // 머리와 가슴 두 점 (낮은 엄폐물 뒤도 제대로). 연막 너머는 안 보인다
+        const chest = t.chest();
+        see = (raid.col.lineClear(me, pe) && !raid.smokeBlocks(me, pe)) || (raid.col.lineClear(me, chest) && !raid.smokeBlocks(me, chest));
       }
     }
+    let a = this.awareOf.get(t) || 0;
     if (see) {
       // 발견 게이지: 10m 0.3초, 50m 2초. 앉거나 어두우면 느리다
-      let t = d <= AI.detectNear ? AI.detectNearSeconds * Math.max(0.3, d / AI.detectNear)
+      let tt = d <= AI.detectNear ? AI.detectNearSeconds * Math.max(0.3, d / AI.detectNear)
         : AI.detectNearSeconds + (AI.detectFarSeconds - AI.detectNearSeconds) * ((d - AI.detectNear) / (AI.detectFar - AI.detectNear));
-      if (pl.crouch > 0.5) t *= AI.detectCrouchMul;
-      t *= detectTimeMul(light);
-      if (this.state === 'combat' || this.state === 'search') t *= 0.4;
-      this.aware = Math.min(1.5, this.aware + dt / t);
-    } else this.aware = Math.max(0, this.aware - dt * AI.detectDecayPerSecond);
-    this.canSee = see && this.aware >= 1;
-    if (this.canSee) { this.seenAt = raid.time; this.lastKnown = [pl.pos[0], pl.pos[1], pl.pos[2]]; }
-    else if (see && this.aware > 0.35) { this.heardAt = [pl.pos[0], pl.pos[1], pl.pos[2]]; this.heardTime = raid.time; } // 뭔가 봤다: 의심
+      if (t.crouch > 0.5) tt *= AI.detectCrouchMul;
+      tt *= detectTimeMul(light);
+      if (!isPlayer) tt *= SQ.npcSightMul;
+      if (this.state === 'combat' || this.state === 'search') tt *= 0.4;
+      a = Math.min(1.5, a + dt / tt);
+    } else a = Math.max(0, a - dt * AI.detectDecayPerSecond);
+    this.awareOf.set(t, a);
+    if (see && a < 1 && a > 0.35) { this.heardAt = [t.pos[0], t.pos[1], t.pos[2]]; this.heardTime = raid.time; } // 뭔가 봤다: 의심
+    return { known: see && a >= 1, d };
   }
-  hear(pos, kind, radius) {
+  /** 다른 분대원이 무전·총소리로 알려 준 적 위치 */
+  receiveIntel(t, pos, viaRadio = false) {
+    if (this.dead || isDead(t)) return;
+    if (t === this.raid.player && this.raid.ignoresPlayer(this)) return;
+    this.awareOf.set(t, Math.max(this.awareOf.get(t) || 0, 0.7));
+    if (this.canSee) return;
+    this.target = t;
+    this.lastKnown = [pos[0], pos[1], pos[2]];
+    this.heardAt = [pos[0], pos[1], pos[2]]; this.heardTime = this.raid.time;
+    if (viaRadio && this.state !== 'combat' && this.state !== 'retreat') { this.seenAt = Math.max(this.seenAt, this.raid.time - 2); this.queued = 'combat'; }
+  }
+  /** source = 소리를 낸 NPC(같은 팩션 총소리면 그 NPC 의 표적 위치를 안다) */
+  hear(pos, kind, radius, source = null) {
     if (this.dead) return;
     const y = pos[1] ?? this.raid.col.groundAt(pos[0], pos[2]);
+    if (kind === 'ally' && source?.target && source.target !== this.raid.player && !isDead(source.target)) { this.receiveIntel(source.target, pos); return; }
     this.heardAt = [pos[0], y, pos[2]]; this.heardTime = this.raid.time;
     if (kind === 'gunshot' && this.state === 'combat') return;
-    if (kind === 'ally') { this.lastKnown = [pos[0], y, pos[2]]; this.aware = Math.max(this.aware, 0.7); }
+    if (kind === 'ally') { if (!this.canSee) { this.target = null; this.lastKnown = [pos[0], y, pos[2]]; } this.aware = Math.max(this.aware, 0.7); }
   }
-  onHit(fromPos, part, r = null) {
+  /** attacker = 쏜 NPC(다른 팩션이면 반격 대상이 된다). 없으면 플레이어 */
+  onHit(fromPos, part, r = null, attacker = null) {
     this.lastHurt = this.raid.time;
     this.damageWindow += 1;
     this.flinch = 1;
     this.hitReact(part, r);
-    this.aware = Math.max(this.aware, 0.9);
-    this.lastKnown = [fromPos[0], fromPos[1] ?? this.raid.col.groundAt(fromPos[0], fromPos[2]), fromPos[2]];
+    const who = attacker && attacker !== this && attacker.factionId ? attacker : this.raid.player;
+    if (who !== this.raid.player) {
+      if (who.factionId === this.factionId) return; // 같은 편 유탄(탄은 같은 팩션을 지나가지만 도탄 등)
+      this.grudges.add(who);
+    }
+    this.awareOf.set(who, Math.max(this.awareOf.get(who) || 0, 0.9));
+    const lk = [fromPos[0], fromPos[1] ?? this.raid.col.groundAt(fromPos[0], fromPos[2]), fromPos[2]];
+    if (!this.canSee) { this.target = who; this.lastKnown = lk; if (who !== this.raid.player) this.seenAt = Math.max(this.seenAt, this.raid.time - 1); }
+    this.squadObj?.report(this, who, lk);
     if (this.state !== 'combat' && this.state !== 'retreat') this.queued = 'combat';
     if (chance(0.4)) this.bark('hit');
   }
@@ -197,18 +287,26 @@ export class Enemy {
   think() {
     const now = this.raid.time;
     const s = this.state;
+    // NPC 표적이 쓰러졌다: 다른 상대가 안 보이면 잠깐 둘러보고 하던 일로
+    if (this.target && this.target !== this.raid.player && isDead(this.target)) {
+      this.target = null;
+      if (!this.canSee && s === 'combat') { this.searchShort = true; this.lastKnown = this.lastKnown || this.heardAt; return this.changeState('search'); }
+    }
     if (this.canSee && s !== 'combat' && s !== 'retreat') return this.changeState('combat');
     if (this.stateTime < AI.minStateTime && !this.queued) return;
     if (this.queued) { const q = this.queued; this.queued = null; this.changeState(q); return; }
     const hpFrac = this.body.total() / this.body.maxTotal();
     if (this.f.retreatHpFrac && hpFrac < this.f.retreatHpFrac && s === 'combat' && !this.retreated) { this.retreated = true; return this.changeState('retreat'); }
     if (this.canSee && s !== 'retreat') return this.changeState('combat');
-    if (s === 'combat' && now - this.seenAt > AI.loseSightSeconds) return this.changeState('search');
+    // 분대원이 보고 있으면(무전 위치 공유) 나도 놓친 게 아니다
+    const seen = Math.max(this.seenAt, this.squadObj?.engaged ? this.squadObj.contactAt : -99);
+    if (s === 'combat' && now - seen > AI.loseSightSeconds) return this.changeState('search');
     if ((s === 'patrol' || s === 'return') && now - this.heardTime < 1) return this.changeState('suspicious');
     if (s === 'suspicious' && this.stateTime > 25) return this.changeState('return');
     if (s === 'search' && this.stateTime > this.searchUntil) return this.changeState('return');
-    if (s === 'retreat' && this.stateTime > 10) return this.changeState('search');
-    if (s === 'return' && Math.hypot(this.pos[0] - this.home[0], this.pos[2] - this.home[1]) < 3) return this.changeState('patrol');
+    if (s === 'retreat' && this.squadRetreat && (this.stateTime > SQ.retreatSeconds || (this.arrived() && this.stateTime > 4))) { this.squadRetreat = false; this.retreatGoal = null; return this.changeState('return'); }
+    if (s === 'retreat' && !this.squadRetreat && this.stateTime > 10) return this.changeState('search');
+    if (s === 'return') { const h = this.homeXZ(); if (Math.hypot(this.pos[0] - h[0], this.pos[2] - h[1]) < 3 || (this.squadObj?.route && this.stateTime > 40)) return this.changeState('patrol'); }
   }
 
   // ---------- 매 프레임 ----------
@@ -228,6 +326,7 @@ export class Enemy {
     let speed = 0, face = null;
     switch (this.state) {
       case 'patrol': {
+        if (this.squadObj?.route) { speed = this.squadPatrol(dt); break; }
         if (!this.goal || this.arrived()) {
           if (!this.waitT) this.waitT = rand(2, 6);
           this.waitT -= dt;
@@ -241,7 +340,7 @@ export class Enemy {
         if (this.heardAt && (!this.goal || Math.hypot(this.goal[0] - this.heardAt[0], this.goal[2] - this.heardAt[2]) > 3)) this.setGoal(this.heardAt);
         speed = this.f.walkSpeed;
         if (this.arrived()) { face = null; this.yaw += dt * 0.8; }
-        if (this.f.holdZone && this.outOfLeash(this.goal)) { this.changeState('return'); }
+        if (this.holdZone && this.outOfLeash(this.goal)) { this.changeState('return'); }
         break;
       }
       case 'combat': speed = this.combat(dt); face = this.lastKnown; break;
@@ -251,15 +350,23 @@ export class Enemy {
           this.setGoal(this.stateTime < 4 ? c : this.randomPointNear([c[0], c[2]], 14, c[1]));
         }
         speed = this.f.walkSpeed;
-        if (this.f.holdZone && this.outOfLeash(this.goal)) this.setGoal(this.randomPointNear(this.home, this.patrolRadius + 6, this.homeY));
+        if (this.holdZone && this.outOfLeash(this.goal)) this.setGoal(this.randomPointNear(this.home, this.patrolRadius + 6, this.homeY));
         break;
       }
-      case 'return': this.setGoalIfNone([this.home[0], this.homeY, this.home[1]]); speed = this.f.walkSpeed; break;
+      case 'return': {
+        const h = this.homeXZ();
+        if (this.squadObj?.route) { this.returnT = (this.returnT || 0) - dt; if (this.returnT <= 0) { this.returnT = 1.5; this.setGoalIfFar([h[0], this.raid.col.groundAt(h[0], h[1]), h[1]], 3); } }
+        else this.setGoalIfNone([h[0], this.homeY, h[1]]);
+        speed = this.f.walkSpeed; break;
+      }
       case 'retreat': {
         if (!this.goal) {
-          const p = raid.player.pos;
-          const ax = this.pos[0] - p[0], az = this.pos[2] - p[2], l = Math.hypot(ax, az) || 1;
-          this.setGoal([this.pos[0] + (ax / l) * 30, this.pos[1], this.pos[2] + (az / l) * 30]);
+          if (this.retreatGoal) this.setGoal(this.retreatGoal);
+          else {
+            const p = this.tgt().pos;
+            const ax = this.pos[0] - p[0], az = this.pos[2] - p[2], l = Math.hypot(ax, az) || 1;
+            this.setGoal([this.pos[0] + (ax / l) * 30, this.pos[1], this.pos[2] + (az / l) * 30]);
+          }
         }
         speed = this.f.runSpeed;
         break;
@@ -274,29 +381,42 @@ export class Enemy {
     let speed = 0;
     this.charging = false;
     const lk = this.lastKnown;
+    const dT = this.distToTarget();
+    // 분대 역할: suppress(제압 — 자리 지키며 계속 쏨), flank(우회 — 옆으로 돌아 들어감), cover(엄호 — 엄폐 잡고 싸움)
+    const role = this.squadObj?.engaged ? this.role : null;
+    if (role === 'flank' && this.flanking && (now - this.flankStart > SQ.flankGiveUp || (this.flankGoal && Math.hypot(this.pos[0] - this.flankGoal[0], this.pos[2] - this.flankGoal[2]) < 2.5))) this.flanking = false;
     if (this.canSee) {
       this.coverT = Math.max(0, this.coverT - dt);
       // 반응 시간 뒤에 쏜다 (예고: 외침과 조준 동작)
       if (this.reactT > 0) { this.reactT -= dt; this.aiming = true; }
       else if (this.stunT <= 0) this.shootLogic(dt);
       // 맞고 있으면 엄폐로
-      if (!this.f.fearless && this.damageWindow > 1.2 && !this.coverGoal && raid.time - this.lastCoverSearch > 2) this.findCover();
+      if (!this.f.fearless && this.damageWindow > 1.2 && !this.coverGoal && raid.time - (this.lastCoverSearch ?? -99) > 2) this.findCover();
+      // 우회조는 가까이(12m) 붙어 표적이 보이면 우회를 멈추고 싸운다
+      if (role === 'flank' && this.flanking && dT < 12) this.flanking = false;
       // 광신도: 가까우면 쏘면서 곧장 달려든다
-      if (this.f.chargeRange && this.distToPlayer() < this.f.chargeRange && this.distToPlayer() > 2.5) { this.charging = true; this.setGoalIfFar(lk, 2.5); speed = this.f.runSpeed * 0.85; }
+      if (this.f.chargeRange && dT < this.f.chargeRange && dT > 2.5) { this.charging = true; this.setGoalIfFar(lk, 2.5); speed = this.f.runSpeed * 0.85; }
+      else if (role === 'flank' && this.flanking) { this.setGoalIfFar(this.flankGoal, 2); speed = this.f.runSpeed * 0.9; }
       else if (this.coverGoal) { speed = this.f.runSpeed; }
-      else if (this.distToPlayer() > 35 && !this.f.holdZone) { this.setGoalIfFar(lk, 6); speed = this.f.walkSpeed; }
+      else if (role === 'cover' && !this.tookCover) { this.tookCover = true; this.findCover(); if (this.coverGoal) speed = this.f.runSpeed; }
+      else if (dT > 35 && !this.holdZone && role !== 'suppress') { this.setGoalIfFar(lk, 6); speed = this.f.walkSpeed; }
       else { this.goal = null; this.path = null; this.strafe(dt); }
     } else {
       this.aiming = false;
       const lost = now - this.seenAt;
-      // 제압 사격: 놓친 직후 마지막 위치로 몇 발
-      if (this.f.suppress && lost < 1.8 && lk && this.inMag > 0) this.shootLogic(dt, true);
+      // 제압 사격: 놓친 직후 마지막 위치로 몇 발. 제압조는 더 오래 쏜다
+      const supFor = role === 'suppress' ? SQ.suppressSeconds : 1.8;
+      if (this.f.suppress && lost < supFor && lk && this.inMag > 0) this.shootLogic(dt, true);
       // 수류탄: 같은 엄폐물 뒤에 오래 있으면
-      if (this.grenades > 0 && lost > 2.5 && lost < 5 && lk && this.distToPlayer() < 30 && this.distToPlayer() > 7) { this.grenades--; raid.effects.throwGrenade(this.eye(), lk, this); this.bark('spot'); }
+      if (this.grenades > 0 && lost > 2.5 && lost < 5 && lk && dT < 30 && dT > 7) { this.grenades--; raid.effects.throwGrenade(this.eye(), lk, this); this.bark('spot', { dir: compassWord(this.pos, lk) }); }
       if (this.coverGoal && !this.arrived()) speed = this.f.runSpeed;
+      else if (role === 'flank' && this.flanking) { this.setGoalIfFar(this.flankGoal, 2); speed = this.f.runSpeed * 0.9; }
+      else if (role === 'suppress' && lost < 10) { /* 자리 지킴 */ }
+      else if (role === 'cover' && !this.tookCover) { this.tookCover = true; this.findCover(); if (this.coverGoal) speed = this.f.runSpeed; }
+      else if (role === 'cover' && lost < 4) { /* 엄폐에서 대기 */ }
       else if (lk && lost > 1.5) {
-        // 다가가서 다시 찾는다(청소부는 구역을 벗어나지 않음)
-        if (!(this.f.holdZone && this.outOfLeash(lk))) { this.setGoalIfFar(lk, 3); speed = this.f.walkSpeed * 1.2; }
+        // 다가가서 다시 찾는다(청소부는 구역을 벗어나지 않음). 우회를 마친 우회조는 표적 쪽으로 밀고 들어간다
+        if (!(this.holdZone && this.outOfLeash(lk))) { this.setGoalIfFar(lk, 3); speed = this.f.walkSpeed * (role === 'flank' ? 1.4 : 1.2); }
       }
     }
     if (this.coverGoal && this.arrived()) { this.coverGoal = null; this.damageWindow = 0; }
@@ -312,7 +432,7 @@ export class Enemy {
     this.raid.col.moveCharacter(this.pos, this.vel, dt, 0.35, 1.75, 0.45, this.moveState);
   }
   findCover() {
-    const raid = this.raid, pe = raid.player.eye();
+    const raid = this.raid, pe = this.tgt().eye();
     this.lastCoverSearch = raid.time;
     let best = null, bestD = 1e9;
     for (let i = 0; i < 16; i++) {
@@ -320,7 +440,7 @@ export class Enemy {
       const p = [this.pos[0] + Math.cos(a) * r, this.pos[1], this.pos[2] + Math.sin(a) * r];
       if (!this.walkableAt(p)) continue;
       if (raid.col.lineClear(pe, [p[0], p[1] + 1.2, p[2]])) continue;
-      if (this.f.holdZone && this.outOfLeash(p)) continue;
+      if (this.holdZone && this.outOfLeash(p)) continue;
       const d = r + Math.hypot(p[0] - pe[0], p[2] - pe[2]) * 0.1;
       if (d < bestD) { bestD = d; best = p; }
     }
@@ -344,7 +464,7 @@ export class Enemy {
     this.burstT = Math.max(60 / this.wdef.rpm, this.wdef.mode === 'auto' ? 0 : rand(0.35, 0.7));
   }
   fireAt(target, suppress) {
-    const raid = this.raid, pl = raid.player;
+    const raid = this.raid, pl = this.tgt();
     const o = [this.pos[0] + Math.cos(this.yaw) * 0.15, this.pos[1] + 1.45, this.pos[2] - Math.sin(this.yaw) * 0.15];
     const tp = suppress ? [target[0], this.raid.col.groundAt(target[0], target[2]) + 1.1, target[2]] : (() => { const c = pl.chest(); c[1] -= 0.05; return c; })();
     const d = Math.hypot(tp[0] - o[0], tp[2] - o[2]);
@@ -379,9 +499,56 @@ export class Enemy {
     if (!this.wstats.hideFlash) raid.effects.muzzleFlash(new THREE.Vector3(o[0] - Math.sin(this.yaw) * 0.6, o[1], o[2] - Math.cos(this.yaw) * 0.6), true);
     raid.emitSound(this.pos, this.wstats.soundRadius * 0.6, 'ally', this);
   }
+  /** 분대 연막 후퇴: 위협 반대쪽으로 retreatDist 만큼 물러난다 */
+  startSquadRetreat(threat) {
+    if (this.dead) return;
+    const away = threat || this.tgt().pos;
+    const ax = this.pos[0] - away[0], az = this.pos[2] - away[2], l = Math.hypot(ax, az) || 1;
+    let goal = null;
+    for (const spread of [0, 0.5, -0.5, 1, -1]) {
+      const c = Math.cos(spread), sn = Math.sin(spread);
+      const ux = (ax / l) * c - (az / l) * sn, uz = (ax / l) * sn + (az / l) * c;
+      const p = [this.pos[0] + ux * SQ.retreatDist, 0, this.pos[2] + uz * SQ.retreatDist];
+      p[1] = this.raid.col.groundAt(p[0], p[2]);
+      if (this.walkableAt(p)) { goal = p; break; }
+    }
+    this.retreatGoal = goal || this.randomPointNear(this.homeXZ(), 10);
+    this.squadRetreat = true; this.coverGoal = null; this.flanking = false; this.role = null;
+    this.state = null; this.changeState('retreat');
+  }
+  /** 분대 순찰: 분대장은 경로 지점을 차례로 걷고(지점마다 잠깐 멈춤), 나머지는 뒤에 줄지어 따라간다 */
+  squadPatrol(dt) {
+    const sq = this.squadObj, lead = sq.leader();
+    if (lead === this) {
+      const wp = sq.waypoint();
+      if (sq.stragglers()) return 0;
+      if (!this.goal || this.arrived()) {
+        const d = Math.hypot(wp[0] - this.pos[0], wp[1] - this.pos[2]);
+        if (d < 4) {
+          if (sq.pauseT <= 0) sq.pauseT = rand(...SQ.patrolPause);
+          sq.pauseT -= dt; this.yaw += dt * 0.4;
+          if (sq.pauseT > 0) return 0;
+          sq.advance();
+        }
+        const n = sq.waypoint();
+        this.setGoal([n[0], this.raid.col.groundAt(n[0], n[1]), n[1]]);
+        if (!this.path) { sq.advance(); return 0; }
+      }
+      return this.f.walkSpeed * 0.75;
+    }
+    const slot = sq.slotFor(this);
+    this.followT = (this.followT || 0) - dt;
+    if (this.followT <= 0) {
+      this.followT = 0.8;
+      if (!this.goal || Math.hypot(this.goal[0] - slot[0], this.goal[2] - slot[1]) > 2.5) this.setGoal([slot[0], this.raid.col.groundAt(slot[0], slot[1]), slot[1]]);
+    }
+    const d = Math.hypot(slot[0] - this.pos[0], slot[1] - this.pos[2]);
+    if (d < 1.2) { this.turnTo(lead.yaw, dt, 2); return 0; }
+    return this.f.walkSpeed * (d > 8 ? 1.5 : 0.8);
+  }
 
   // ---------- 이동 ----------
-  outOfLeash(p) { return p && Math.hypot(p[0] - this.home[0], p[2] - this.home[1]) > this.f.leash; }
+  outOfLeash(p) { return p && Math.hypot(p[0] - this.home[0], p[2] - this.home[1]) > this.leash; }
   /** 이 점(같은 층)이 걸을 수 있는 곳인가 */
   walkableAt(p) {
     const nav = this.raid.nav;
@@ -422,7 +589,7 @@ export class Enemy {
   arrived() { return !this.goal || !this.path || this.pathI >= this.path.length; }
   moveAlongPath(dt, speed, face) {
     let vx = 0, vz = 0;
-    if (this.path && this.pathI < this.path.length && speed > 0 && !(this.state === 'combat' && this.canSee && !this.coverGoal && !this.charging && this.distToPlayer() <= 35)) {
+    if (this.path && this.pathI < this.path.length && speed > 0 && !(this.state === 'combat' && this.canSee && !this.coverGoal && !this.charging && !this.flanking && this.distToTarget() <= 35)) {
       const wp = this.path[this.pathI];
       const dx = wp[0] - this.pos[0], dz = wp[1] - this.pos[2], d = Math.hypot(dx, dz);
       if (d < Math.max(0.6, speed * dt * 1.5)) { this.pathI++; this.lastProg = Infinity; }
@@ -501,6 +668,7 @@ export class Enemy {
   die(cause) {
     this.dead = true; this.deathT = 0;
     this.raid.onEnemyKilled(this, cause);
+    this.squadObj?.onMemberDown(this);
     // 시체 루트: 장비 + 루트 테이블
     const g = makeGrid(8, 8);
     const w = this.weapon;

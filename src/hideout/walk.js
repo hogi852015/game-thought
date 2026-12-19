@@ -84,6 +84,8 @@ export class HideoutWalk {
   makeSquadHostile() {}
   ignoresPlayer() { return true; }
   explode() {}
+  popSmoke() {}
+  smokeBlocks() { return false; }
   /** 은신처에선 바닥에 떨어진 물건(빠른 재장전 탄창 등)을 창고로 보낸다 */
   dropOnGround(inst, note) {
     if (autoInsert([this.profile.stash], inst)) this.hud.note(`${note ? note + ' — ' : ''}${ITEMS[inst.id].name}은(는) 창고로 옮겼다`);

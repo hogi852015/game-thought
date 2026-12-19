@@ -174,6 +174,17 @@ for (const e of enemySpots) {
   const r = nav.walkable(cx, cz) && map.playerSpawns.some((s) => nav.sameRegion(s.pos[0], s.pos[1], e.pos[0], e.pos[1]));
   if (!r) ok(false, `적 후보 자리 ${e.faction} (${e.pos}) 에 설 수 없거나 갈 수 없음`);
 }
+// 분대 순찰 경로(PMC): 지점마다 설 수 있고, 다음 지점까지 길이 있어야 한다
+for (const g of map.enemyGroups.filter((g) => g.route)) {
+  const err = [];
+  g.route.forEach(([x, z], i) => {
+    const [cx, cz] = nav.toCell(x, z);
+    if (!nav.walkable(cx, cz)) err.push(`지점 ${i} (${x},${z}) 에 설 수 없음`);
+    const n = g.route[i + 1];
+    if (n && !nav.findPath(x, z, n[0], n[1], { maxExpand: 250000 })) err.push(`지점 ${i} → ${i + 1} 길 없음`);
+  });
+  ok(!err.length, `${g.name}: 경로 ${g.route.length}지점${err.length ? '\n      ' + err.join('\n      ') : ''}`);
+}
 const s0 = map.playerSpawns[0].pos;
 ok(nav.sameRegion(s0[0], s0[1], 200, -80), '다리 올라간 상태에서도 여울·배수로로 강 건너기 가능');
 const t1 = Date.now();

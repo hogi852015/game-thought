@@ -311,7 +311,8 @@ test('배치 변동: 분대는 후보 자리 중 count 범위만큼, 매판 다�
     for (const e of es) seen.add(e.pos.join(','));
   }
   const avg = total / 300;
-  assert.ok(avg > 14 && avg < 20, `평균 ${avg.toFixed(1)}명 (전에는 고정 17명)`);
+  // 밴딧·청소부 평균 약 17명 + PMC 두 분대(3~4명씩) 약 7명
+  assert.ok(avg > 20 && avg < 28, `평균 ${avg.toFixed(1)}명`);
   assert.equal(seen.size, allEnemySpots(map).length, '모든 후보 자리가 언젠가는 쓰인다');
 });
 

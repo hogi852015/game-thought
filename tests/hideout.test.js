@@ -110,3 +110,13 @@ test('지하철역 3D: 처음엔 동쪽 잔해가 막고, 사격장을 지으면
   }
   assert.equal(floorAt(g.boxes, -30, 0), F);
 });
+
+test('은신처 3D 걷기는 플레이어·총·HUD·인벤토리가 부르는 레이드 함수를 모두 갖고 있다', async () => {
+  const fs = await import('node:fs');
+  const { HideoutWalk } = await import('../src/hideout/walk.js');
+  const files = ['src/raid/player.js', 'src/raid/weapons.js', 'src/raid/effects.js', 'src/ui/hud.js', 'src/ui/inventoryUI.js', 'src/ui/modUI.js'];
+  const need = new Set();
+  for (const f of files) for (const m of fs.readFileSync(f, 'utf8').matchAll(/raid\??\.([a-zA-Z_]+)\(/g)) need.add(m[1]);
+  const missing = [...need].filter((n) => typeof HideoutWalk.prototype[n] !== 'function');
+  assert.deepEqual(missing, [], `HideoutWalk 에 없는 함수: ${missing.join(', ')}`);
+});

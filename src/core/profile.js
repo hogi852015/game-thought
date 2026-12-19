@@ -49,6 +49,7 @@ export function loadProfile() {
     if (raw) {
       const p = JSON.parse(raw);
       migrateHideout(p);
+      if (p.loadout?.equip && !('nvg' in p.loadout.equip)) p.loadout.equip.nvg = null; // 야간투시경 칸(F)
       applyStashSize(p);
       return p;
     }

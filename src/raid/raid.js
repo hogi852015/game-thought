@@ -15,6 +15,7 @@ import { resolveHit, armorForPart } from '../sim/combat.js';
 import { stepBullet, muzzleVelocity, speedFactor, STEP } from '../sim/ballistics.js';
 import { rollLoot } from '../sim/loot.js';
 import { rollLayout } from '../sim/layout.js';
+import { applyNight, nightVisibility, fogDensityFor, litAt } from '../sim/night.js';
 import { makeGrid, autoInsert, carryGrids, consumeItem, countItem, newLoadout, newItem } from '../sim/inventory.js';
 import { notifyQuests, activeVisitSpots } from '../sim/quests.js';
 import { saveProfile } from '../core/profile.js';
@@ -23,6 +24,7 @@ import { setListener, playHit, playUI, playStep, startLoop, loopGainFor, updateG
 import { rand, chance, pickWeighted } from '../core/rng.js';
 
 const deg = THREE.MathUtils.degToRad;
+const NIGHT_SKY = '#121826', NIGHT_FOG = '#06080c'; // 밤하늘, 어둠(안개) 색: 먼 곳은 하늘보다 어둡게 묻힌다
 const AMMO_PELLETS = (id) => AMMO[id]?.pellets || 1;
 const BALL = BAL.ballistics;
 const SOUND_SPEED = BAL.ballistics.speedOfSound;
@@ -32,12 +34,16 @@ export class Raid {
    * opts.scav = 두 번째 캐릭터로 출격(opts.loadout 은 그 캐릭터의 장비)
    * opts.carry = 트랜짓으로 넘어온 연속 레이드: { body, dose, timeLeft, kills, events, moves, arrive, elapsed }
    */
-  constructor(app, profile, { mapId = 'riverside', scav = false, loadout = null, carry = null } = {}) {
+  constructor(app, profile, { mapId = 'riverside', scav = false, loadout = null, carry = null, night = false } = {}) {
     this.app = app; this.profile = profile; this.settings = app.settings;
     this.hud = app.hud; this.ui = app.ui;
     this.mapId = mapId; this.carry = carry;
     // 매판 배치가 달라진다: 적 분대는 구역별 후보 자리 중 일부, 상자는 묶음별 일부·희귀 상자는 확률, 여러 층 건물의 열린 호실
     this.map = rollLayout(MAPS[mapId]);
+    // 밤: 트랜짓으로 넘어오면 낮밤은 그대로 이어진다. 적은 30% 적고 상자는 더 많이 든다
+    this.night = carry ? !!carry.night : !!night;
+    if (this.night) this.map = applyNight(this.map);
+    this.nvgOn = false; this.lit = false;
     this.scav = scav;
     this.loadout = loadout || profile.loadout;
     // 두 번째 캐릭터는 레이드가 시작되고 10분쯤 지나서 들어간다
@@ -68,6 +74,8 @@ export class Raid {
     this.nav = new MultiNav(this.map, this.terrain);
     this.rebuildNav();
     this.world = buildWorld(this.scene, this.map, this.boxes, this.terrain);
+    app.renderer.toneMappingExposure = 1;
+    if (this.night) this.setupNight();
     // 잠긴 문: 닫힌 문짝 상자는 이동·총알·시야·길찾기를 막는다. 열면 그 판 동안 열려 있다
     this.openLocks = new Set();
     this.doors = this.world.doors.map((w) => {
@@ -119,6 +127,7 @@ export class Raid {
     this.hud.startRaid(this);
     if (scav) this.hud.bigNote(`두 번째 캐릭터 — 레이드가 시작되고 ${Math.round(this.joinedAt / 60)}분이 지났다`);
     if (carry) this.hud.bigNote(`${this.map.name} — 침수 터널을 빠져나왔다. 남은 시간 ${Math.floor(this.timeLeft / 60)}분`);
+    else if (this.night && !scav) this.hud.bigNote(`${this.map.name} — 밤. 달빛으로는 30m 앞도 겨우 보인다`);
     // 넘어온 터널에서 물 흐르는 소리
     this.transitLoops = this.interactables.filter((i) => i.kind === 'transit').map((t) => ({ t, loop: this.sluiceOpen ? startLoop('water', [t.pos[0], t.pos[1] + 1, t.pos[2]]) : null }));
   }
@@ -159,6 +168,52 @@ export class Raid {
     const hRef = deg(BAL.player.fovHorizontal);
     this.baseFovV = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(hRef / 2) / Math.max(a, 1.25)));
     this.camera.aspect = a;
+  }
+
+  // ---------- 밤 ----------
+  /** 밤 하늘·달빛·안개. 발전기 조명은 멀리서도 등이 보이게(안개 무시) 하고 빛무리를 단다 */
+  setupNight() {
+    const w = this.world;
+    this.scene.background = new THREE.Color(NIGHT_SKY);
+    this.scene.fog = new THREE.FogExp2(NIGHT_FOG, fogDensityFor(BAL.night.visibility));
+    w.hemi.color.set('#5d6f96'); w.hemi.groundColor.set('#33373c');
+    w.sun.color.set('#9fb4e0'); // 달빛
+    w.sun.position.set(-60, 120, -50);
+    this.nightFog = this.scene.fog.density;
+    // 조명 빛무리(처음엔 안 보임). 안개를 무시해서 먼 곳에서도 불 켜진 곳이 보인다
+    const tex = glowTexture();
+    this.glows = w.lights.map((l) => {
+      l.mat.fog = false; l.mat.needsUpdate = true;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: '#ffd9a0', transparent: true, opacity: 0, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+      sp.scale.set(7, 7, 1); sp.position.copy(l.light.position); sp.position.y += 0.2;
+      this.scene.add(sp);
+      return sp;
+    });
+  }
+  /** 밤: 서 있는 곳(실내·깜깜한 곳·조명 아래)과 손전등·야간투시경에 따라 보이는 거리를 안개로 맞춘다 */
+  updateNight(dt, dark, inside) {
+    const p = this.player, w = this.world;
+    this.lit = litAt(this.map.lights, this.power, p.pos[0], p.pos[1] + 1, p.pos[2]);
+    if (this.nvgOn && !this.loadout.equip.nvg) this.nvgOn = false; // 벗었다
+    const vis = nightVisibility({ indoors: inside, dark, flashlight: p.flashlight, lit: this.lit, nvg: this.nvgOn });
+    const target = fogDensityFor(vis);
+    this.nightFog += (target - this.nightFog) * Math.min(1, dt * 1.5);
+    this.scene.fog.density = this.nightFog;
+    const nv = this.nvgOn ? 1 : 0;
+    // 야간투시경은 빛을 증폭한다: 달빛·주변광을 크게 올리고 화면은 HUD에서 초록으로 바꾼다
+    w.hemi.intensity = (1.5 + nv * 1.5) * Math.max(0.2, this.ambientK) + (this.lit ? 0.6 : 0);
+    w.sun.intensity = (0.9 + nv * 1.0) * Math.max(0.15, this.ambientK);
+    // 빛 증폭: 노출을 올린다(은신처·낮 레이드는 1)
+    this.app.renderer.toneMappingExposure = this.nvgOn ? 3.2 : 1.15;
+    this.scene.fog.color.set(this.nvgOn ? '#2a382a' : this.lit ? '#1c1812' : NIGHT_FOG);
+    this.scene.background.set(this.nvgOn ? '#3a4a3a' : NIGHT_SKY);
+    for (let i = 0; i < this.glows.length; i++) this.glows[i].material.opacity = w.lights[i].light.intensity > 0 ? 0.85 : 0;
+  }
+  toggleNvg() {
+    if (!this.loadout.equip.nvg) { this.hud.note('야간투시경이 없다 (장비 칸에 끼워야 한다)', 2.5); return; }
+    this.nvgOn = !this.nvgOn;
+    playUI('click');
+    this.hud.note(this.nvgOn ? '야간투시경을 내렸다' : '야간투시경을 올렸다', 1.5);
   }
 
   // ---------- 질의 ----------
@@ -621,7 +676,7 @@ export class Raid {
     const dose = p.dose + (masked ? 0 : T.tunnelDose);
     const timeLeft = Math.min(T.timeCap, this.timeLeft - secs + T.timeAdd);
     if (this.timeLeft - secs <= 0) { this.endRaid('mia', '침수 터널 안에서 시간이 다 됐다'); return; }
-    this.endRaid('transit', it.name, { to: it.to, arrive: it.arrive, tunnelSeconds: secs, masked, carry: { body: p.body, dose, energy: p.energy, hydration: p.hydration, timeLeft, kills: this.kills, events: this.events, moves: this.moves + 1, arrive: it.arrive, elapsed: this.elapsedBefore + this.time + secs, sent: (this.carry?.sent || 0) + this.sentCount } });
+    this.endRaid('transit', it.name, { to: it.to, arrive: it.arrive, tunnelSeconds: secs, masked, carry: { body: p.body, dose, energy: p.energy, hydration: p.hydration, timeLeft, kills: this.kills, events: this.events, moves: this.moves + 1, arrive: it.arrive, night: this.night, elapsed: this.elapsedBefore + this.time + secs, sent: (this.carry?.sent || 0) + this.sentCount } });
   }
   startGenerator() {
     const g = carryGrids(this.loadout, { includeSecure: true });
@@ -761,6 +816,7 @@ export class Raid {
         if (input.wasPressed('KeyF')) this.interact();
         if (input.wasPressed('KeyH')) p.quickHeal();
         if (input.wasPressed('KeyO')) this.hud.showExtracts(this);
+        if (input.wasPressed('KeyG')) this.toggleNvg();
       }
     }
     if (p.action?.anchor && Math.hypot(p.pos[0] - p.action.anchor[0], p.pos[2] - p.action.anchor[2]) > 1.5) p.cancelAction(true);
@@ -787,7 +843,7 @@ export class Raid {
     this.camera.rotation.set(p.pitch + rp + sh[0], p.yaw + ry + sh[1], sh[2] + p.leanRoll(), 'YXZ');
     const targetFov = THREE.MathUtils.lerp(this.baseFovV, this.weapons.adsFovV(), this.weapons.adsT);
     if (Math.abs(this.camera.fov - targetFov) > 0.01) { this.camera.fov = targetFov; this.camera.updateProjectionMatrix(); }
-    this.flashlight.intensity = p.flashlight ? 30 : 0;
+    this.flashlight.intensity = p.flashlight ? (this.night ? 45 : 30) : 0;
     const f = p.forward();
     setListener(eye, f);
     this.world.update(dt, p.pos);
@@ -795,8 +851,11 @@ export class Raid {
     const dark = this.inDark(p.pos[0], p.pos[2], p.pos[1]), inside = p.indoors();
     const targetK = dark ? 0.08 : inside ? 0.55 : 1;
     this.ambientK += (targetK - this.ambientK) * Math.min(1, dt * 2);
-    this.world.hemi.intensity = 1.6 * this.ambientK + (this.power && inside && !dark ? 0.25 : 0);
-    this.world.sun.intensity = 2.0 * Math.max(0.15, this.ambientK);
+    if (this.night) this.updateNight(dt, dark, inside);
+    else {
+      this.world.hemi.intensity = 1.6 * this.ambientK + (this.power && inside && !dark ? 0.25 : 0);
+      this.world.sun.intensity = 2.0 * Math.max(0.15, this.ambientK);
+    }
     // 가이거
     updateGeiger(dt, p.radRate * 3 * p.radProtection() + (p.radRate > 0 ? 0.6 : 0));
     this.hud.update(this, dt);
@@ -883,7 +942,21 @@ export class Raid {
     this.app.onRaidEnd({ scav: this.scav, result, detail, kills: this.kills, time: this.elapsedBefore + this.time, dose: p.dose, body: p.body, energy: p.energy, hydration: p.hydration, events: this.events, mapId: this.mapId, moves: this.moves, ...extra });
   }
   dispose() {
+    this.app.renderer.toneMappingExposure = 1;
     this.scene.traverse((o) => { o.geometry?.dispose?.(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.map?.dispose?.(); m.dispose?.(); }); });
   }
 }
 export { newLoadout };
+
+/** 조명 빛무리용 둥근 그라데이션 */
+let glowTex = null;
+function glowTexture() {
+  if (glowTex) return glowTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.25, 'rgba(255,255,255,0.45)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+  glowTex = new THREE.CanvasTexture(c);
+  return glowTex;
+}

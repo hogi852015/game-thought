@@ -278,6 +278,19 @@ export class Hideout {
       c.onclick = () => { this.app.mapId = id; this.p.lastMap = id; this.render(); };
       pickRow.appendChild(c);
     }
+    // 낮/밤 고르기
+    const N = BAL.night;
+    const tod = el('div', 'tod-pick'); wrap.appendChild(tod);
+    const TOD = [
+      [false, '낮', '잘 보이고 적도 멀리서(60m) 알아본다. 적 수와 상자는 보통.'],
+      [true, '밤', `달빛뿐이라 ${N.visibility}m 앞도 겨우 보인다. 적도 ${N.enemySight}m 안에서만 알아보지만 손전등을 켜면 ${N.flashlightSeen}m 밖에서도 보인다. 발전기 조명 아래는 밝아서 낮처럼 들킨다. 적은 ${Math.round((1 - N.enemyKeep) * 100)}% 적고 상자엔 더 많이 들었다. 야간투시경(기술자 신뢰 3)을 장비 칸에 끼우면 G로 쓴다.`],
+    ];
+    for (const [night, name, text] of TOD) {
+      const c = el('div', `tod-card${this.app.night === night ? ' sel' : ''}`);
+      c.innerHTML = `<b>${name}${this.app.night === night ? ' <small>선택됨</small>' : ''}</b><p>${text}</p>`;
+      c.onclick = () => { this.app.night = night; this.p.lastNight = night; this.render(); };
+      tod.appendChild(c);
+    }
     const warn = [];
     if (!lo.equip.primary && !lo.equip.secondary) warn.push('총이 없다');
     const meds = findItems(carryGrids(lo), (o) => ITEMS[o.id].type === 'med').length;
@@ -292,10 +305,10 @@ export class Hideout {
     keys.innerHTML = `<b>조작</b><br>WASD 이동 · Shift 달리기(정조준 중엔 숨참기) · C 앉기 · Space 점프 · Q/E 몸 기울이기(누르고 있기) · Z 좌수·우수 전환 · 마우스 조준, 우클릭 정조준, 좌클릭 사격<br>
       R 재장전 (두 번 빠르게: 빠른 재장전, 빼낸 탄창은 바닥에) · V 탄창 확인 · B 약실 확인 · X 샷건·볼트 장전 탄 바꾸기 · N 영점 바꾸기(조준경)<br>
       탄은 날아가는 동안 떨어지고 느려진다(탄약마다 다름). 총 우클릭 → 개조: 레이드 중엔 조준경·총구만 몇 초 걸려 바꾼다<br>
-      1/2 무기 바꾸기 · F 상호작용(뒤지기, 발전기, 레버) · Tab 인벤토리 · H 빠른 치료 · T 손전등 · O 탈출구·시간 확인 · Esc 일시정지<br>
+      1/2 무기 바꾸기 · F 상호작용(뒤지기, 발전기, 레버) · Tab 인벤토리 · H 빠른 치료 · T 손전등 · G 야간투시경 · O 탈출구·시간 확인 · Esc 일시정지<br>
       삽탄: 인벤토리에서 탄을 탄창 위로 끌어 놓는다. 사격 버튼을 누르면 멈춘다.`;
     wrap.appendChild(keys);
-    const go = el('button', 'go', `출격 — ${MAP_INFO[this.app.mapId].title}`);
+    const go = el('button', 'go', `출격 — ${MAP_INFO[this.app.mapId].title} · ${this.app.night ? '밤' : '낮'}`);
     go.onclick = () => this.app.startRaid();
     wrap.appendChild(go);
     wrap.appendChild(this.scavCard());

@@ -54,7 +54,7 @@ export class Hud {
     const t = Math.max(0, raid.timeLeft);
     const mm = Math.floor(t / 60), ss = Math.floor(t % 60);
     const rows = raid.map.extracts.map((e) => `<div>${e.name}${e.requires === 'power' ? (raid.power ? ' <span class="ok">(전력 있음)</span>' : ' <span class="bad">(전력 필요)</span>') : ''}</div>`).join('');
-    this.extractList.innerHTML = `<div class="time">남은 시간 ${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}</div>${rows}`;
+    this.extractList.innerHTML = `<div class="time">${raid.night ? '밤 · ' : ''}남은 시간 ${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}</div>${rows}`;
     this.extractList.style.opacity = 1; this.extractListT = 5;
   }
   update(raid, dt) {
@@ -112,6 +112,8 @@ export class Hud {
     if (p.iodine > 0) st.push('<span>요오드</span>');
     const m = raid.loadout.equip.mask; if (m && m.filter > 0 && p.radRate > 0.05) st.push(`<span>필터 ${Math.ceil(m.filter)}s</span>`);
     if (p.flashlight) st.push('<span>손전등</span>');
+    if (raid.nvgOn) st.push('<span>야간투시경</span>');
+    else if (raid.night && raid.lit) st.push('<span class="warn">조명 아래</span>');
     if (p.crouchTarget) st.push('<span>앉음</span>');
     if (p.breath.holding) st.push('<span>숨 참음</span>');
     else if (p.breath.outOfBreath > 0.3) st.push('<span class="warn">숨 가쁨</span>');
@@ -122,6 +124,9 @@ export class Hud {
     this.stam.style.width = `${(p.stamina / BAL.player.stamina.max) * 100}%`;
     // 방사능 시야 흐림
     const blur = rl ? rl.blur : 0;
-    raid.app.canvas.style.filter = blur ? `blur(${blur * 0.6}px) sepia(${Math.min(0.5, blur * 0.12)})` : '';
+    const fx = [];
+    if (blur) fx.push(`blur(${blur * 0.6}px) sepia(${Math.min(0.5, blur * 0.12)})`);
+    if (raid.nvgOn) fx.push('grayscale(1) sepia(1) hue-rotate(60deg) saturate(1.7) brightness(0.95) contrast(1.3)'); // 야간투시경: 초록 화면
+    raid.app.canvas.style.filter = fx.join(' ');
   }
 }

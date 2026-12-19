@@ -44,7 +44,8 @@ const app = {
     return b;
   },
 };
-app.mapId = app.profile.lastMap || 'riverside'; // 출격할 맵(은신처 출격 탭에서 고른다)
+app.mapId = app.profile.lastMap || 'riverside';
+app.night = !!app.profile.lastNight; // 출격 시간대(은신처 출격 탭에서 낮/밤을 고른다) // 출격할 맵(은신처 출격 탭에서 고른다)
 if (import.meta.env.DEV) window.__app = app; // 개발 중 디버그용
 app.ui = new InventoryUI($('inv'), app);
 app.hideout = new Hideout($('hideout'), app);
@@ -81,7 +82,7 @@ app.startRaid = (scav = false) => {
   setAway(app.profile, true); // 레이드에 나가 있는 동안 의무실 회복은 멈춘다(연료는 닳는다)
   app.raidStartValue = loadoutValue(loadout || app.profile.loadout);
   app.profile.stats.raids++;
-  app.raid = new Raid(app, app.profile, { scav, loadout, mapId: app.mapId });
+  app.raid = new Raid(app, app.profile, { scav, loadout, mapId: app.mapId, night: app.night });
   app.ui.mode = 'raid'; app.ui.root = $('inv');
   app.paused = false;
   $('pause').style.display = 'none';
@@ -153,6 +154,7 @@ app.onRaidEnd = (res) => {
   if (res.events.includes('generator_on')) lines.push('발전기를 돌렸다.');
   if (res.events.includes('bridge_down')) lines.push('아치교를 내렸다.');
   if (res.events.includes('substation_on')) lines.push('위성도시 변전소에 전기를 넣었다.');
+  if (raid.night) lines.push('밤 레이드였다.');
   if (res.moves) lines.push(`트랜짓 ${res.moves}번 (맵 두 개를 이어서 다녔다).`);
   if (app.raid?.sentCount || res.carry?.sent) lines.push(`전송칸으로 보낸 물건은 이미 창고에 있다.`);
   finishRaidEnd(res, title, lines);

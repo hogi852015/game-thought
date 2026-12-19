@@ -27,11 +27,11 @@
     },
     "technician": {
       "name": "기술자 '볼코프'", "desc": "발전소 전기 기사였다. 아직도 그 다리를 다시 움직이고 싶어 한다.",
-      "buyRates": { "default": 0.3, "junk": 0.7, "mask": 0.7, "suit": 0.7, "filter": 0.7, "valuable": 0.5, "circuit": 0.78, "gpu": 0.78, "battery": 0.78, "wires": 0.75, "fuse": 0.75, "fuel_can": 0.75 },
+      "buyRates": { "default": 0.3, "junk": 0.7, "mask": 0.7, "suit": 0.7, "filter": 0.7, "valuable": 0.5, "circuit": 0.78, "gpu": 0.78, "battery": 0.78, "wires": 0.75, "fuse": 0.75, "fuel_can": 0.75, "nvg": 0.7 },
       "sells": [
         ["fuel_can",1,1.2],["filter",1,1.15],["gasmask",1,1.2],
         ["battery",2,1.2],["hazmat",2,1.25],
-        ["gpu",3,1.3]
+        ["gpu",3,1.3],["nvg",3,1.3]
       ]
     },
     "gunsmith": {
